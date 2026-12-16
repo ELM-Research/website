@@ -18,7 +18,7 @@ import eko
 import host
 import providers
 from benchmark.run import answer
-from ecg_chat import LEADS, read_ecg, serve
+from ecg_chat import DEFAULT_PORTS, LEADS, read_ecg, serve
 from toolbox.measurements.tool import DELINEATORS
 from toolbox.registry import TOOLS, Toolbox
 
@@ -154,6 +154,8 @@ def chat(messages, kind, raw, *, toolbox, factory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default=os.getenv("AGENT_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.getenv("AGENT_PORT", DEFAULT_PORTS["agent"])))
     parser.add_argument("--sglang-url", default=os.getenv("SGLANG_URL", "http://127.0.0.1:30001"))
     parser.add_argument("--model", default=os.getenv("EKO_AGENT_MODEL", "Qwen/Qwen3.8-27B"))
     parser.add_argument("--delineator", choices=DELINEATORS, default="neurokit")
@@ -167,7 +169,7 @@ def main():
         parser.error("Eko's Python sandbox requires Bubblewrap (bwrap).")
     toolbox = Toolbox(args)
     factory = providers.factory("sglang", args.model, 4096, sglang_url=args.sglang_url)
-    serve("agent", partial(chat, toolbox=toolbox, factory=factory))
+    serve("agent", partial(chat, toolbox=toolbox, factory=factory), port=args.port, host=args.host)
 
 
 if __name__ == "__main__":

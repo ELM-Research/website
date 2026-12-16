@@ -7,13 +7,15 @@ from pathlib import Path
 import torch
 from huggingface_hub import snapshot_download
 
-from ecg_chat import LEADS, read_ecg, serve
+from ecg_chat import DEFAULT_PORTS, LEADS, read_ecg, serve
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("--model", choices=("4B", "9B"), default=os.getenv("ORAH_MODEL", "4B"))
+    parser.add_argument("--host", default=os.getenv("ORAH_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.getenv("ORAH_PORT", DEFAULT_PORTS["orah"])))
     args = parser.parse_args()
     checkpoint = args.checkpoint.expanduser()
     if not (checkpoint / ".metadata").is_file():
@@ -66,7 +68,7 @@ def main():
             raise RuntimeError("Orah did not finish its answer.")
         return answer
 
-    serve("orah", chat)
+    serve("orah", chat, port=args.port, host=args.host)
 
 
 if __name__ == "__main__":

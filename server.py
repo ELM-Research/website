@@ -1,13 +1,15 @@
 """Serve the chat UI and forward requests to the two local model servers."""
 
+import argparse
 import http.client
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HOST = "127.0.0.1"
 WEB = Path(__file__).parent / "web"
 FILES = {"/": "index.html", "/chat.js": "chat.js", "/style.css": "style.css"}
+UPSTREAM_HOST = "127.0.0.1"
 MODELS = {"/api/agent": ("Eko", 8001), "/api/orah": ("Orah", 8002)}
 
 
@@ -44,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "Empty request.")
 
         name, port = MODELS[self.path]
-        connection = http.client.HTTPConnection(HOST, port, timeout=600)
+        connection = http.client.HTTPConnection(UPSTREAM_HOST, port, timeout=600)
         try:
             connection.request("POST", self.path, self.rfile.read(size), {"Content-Type": "application/json"})
             response = connection.getresponse()
@@ -58,7 +60,23 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, data)
 
 
-if __name__ == "__main__":
-    with ThreadingHTTPServer((HOST, 8000), Handler) as server:
-        print(f"Website listening on http://{HOST}:8000", flush=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default=os.getenv("HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", 8000)))
+    parser.add_argument("--agent-port", type=int, default=int(os.getenv("AGENT_PORT", 8001)))
+    parser.add_argument("--orah-port", type=int, default=int(os.getenv("ORAH_PORT", 8002)))
+    args = parser.parse_args()
+    for flag, value in (("--port", args.port), ("--agent-port", args.agent_port), ("--orah-port", args.orah_port)):
+        if not 1 <= value <= 65535:
+            parser.error(f"{flag} must be between 1 and 65535.")
+
+    global MODELS
+    MODELS = {"/api/agent": ("Eko", args.agent_port), "/api/orah": ("Orah", args.orah_port)}
+    with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+        print(f"Website listening on http://{args.host}:{args.port} (Eko :{args.agent_port}, Orah :{args.orah_port})", flush=True)
         server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

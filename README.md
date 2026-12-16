@@ -34,7 +34,8 @@ The adapter loads the full Eko toolbox once (`ecg_analysis`, `ecg_classifier`,
 Both checkpoints are required so all tools are ready to use. Eko's CodeAct loop
 uses a general prompt and can answer directly, call any of the tools, write and
 run its own Python/tools, or combine them. Each request gets a fresh workspace.
-Use `--sglang-url` or `--model` to change the endpoint or model.
+Use `--sglang-url`, `--model`, or `--port` (`AGENT_PORT`, default `8001`) to
+change the endpoint, model, or listening port.
 
 ### ECG Language Model
 
@@ -45,13 +46,16 @@ python orah.py /path/to/checkpoint/step-N --model 9B
 ```
 
 Choose `4B` or `9B` to match the checkpoint. Use `CUDA_VISIBLE_DEVICES` to
-select a free GPU. Orah loads once and uses its evaluation tokenizer, chat
+select a free GPU and `--port` (`ORAH_PORT`, default `8002`) to change the
+listening port. Orah loads once and uses its evaluation tokenizer, chat
 template and greedy decoder. As in evaluation, `ORAH_TOKENIZER` can point to
 local tokenizer files. Resampling non-250 Hz XML requires SciPy.
 
 ### Website
 
 From `website/`, run `python3 server.py` and open [the chat](http://127.0.0.1:8000).
+Use `--port` (`PORT`, default `8000`), `--agent-port` (`AGENT_PORT`, default `8001`),
+and `--orah-port` (`ORAH_PORT`, default `8002`) to configure ports.
 Either model can run independently. Use de-identified research examples.
 
 Attach one file with the first question. Follow-ups reuse it.
@@ -73,8 +77,9 @@ Start a new chat to change recordings.
 ### Local HTTP protocol
 
 The browser keeps the conversation in memory and sends the visible history
-and attachment on each turn. The website forwards JSON to Eko on port 8001
-or Orah on 8002. All three servers bind to `127.0.0.1`.
+and attachment on each turn. The website forwards JSON to Eko (default port
+`8001`) or Orah (default port `8002`). All three servers bind to `127.0.0.1`
+by default and accept `--host` and `--port`.
 
 Send `POST /api/agent` or `POST /api/orah` with `Content-Type: application/json`.
 

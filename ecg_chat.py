@@ -3,6 +3,7 @@
 import base64
 import json
 from math import gcd
+import os
 import traceback
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from xml.etree import ElementTree
@@ -12,6 +13,7 @@ import numpy as np
 
 # PTB-XL / standard 12-lead order.
 LEADS = ("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6")
+DEFAULT_PORTS = {"agent": 8001, "orah": 8002}
 _LEAD_ALIASES = {lead.upper(): lead for lead in LEADS}
 _REQUIRED_LEADS = frozenset({"I", "II", *LEADS[6:]})
 _UNIT_TO_MV = {"MICROVOLTS": 1e-3, "MILLIVOLTS": 1.0}
@@ -158,7 +160,12 @@ def parse_request(data):
     return messages, file["type"], raw
 
 
-def serve(name, chat):
+def serve(name, chat, *, port=None, host="127.0.0.1"):
+    if port is None:
+        port = int(os.getenv(f"{name.upper()}_PORT", DEFAULT_PORTS[name]))
+    if not 1 <= port <= 65535:
+        raise ValueError(f"Invalid port: {port}")
+
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, data):
             body = json.dumps(data).encode()
@@ -187,7 +194,6 @@ def serve(name, chat):
                 return self.reply(502, {"error": f"Generation failed. Check the {name} server."})
             self.reply(200, {"answer": answer})
 
-    port = {"agent": 8001, "orah": 8002}[name]
-    with HTTPServer(("127.0.0.1", port), Handler) as server:
-        print(f"{name} listening on http://127.0.0.1:{port}", flush=True)
+    with HTTPServer((host, port), Handler) as server:
+        print(f"{name} listening on http://{host}:{port}", flush=True)
         server.serve_forever()
