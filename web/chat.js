@@ -15,6 +15,7 @@ const reasoningBody = $('#reasoning-body')
 const reasoningStatus = $('#reasoning-status')
 
 const messages = []
+const blobUrls = []
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6']
 const LEAD_ALIASES = Object.fromEntries(LEADS.map(lead => [lead.toUpperCase(), lead]))
 const IMAGE_EXTENSIONS = new Set([
@@ -38,11 +39,12 @@ function resizeInput() {
 
 function refresh() {
   const orah = backend === 'orah'
+  const locked = orah && messages.length > 0
   const showPreview = !messages.length && !!attachment?.url
   file.accept = orah ? '.xml' : '.xml,image/*'
   $('#attach').title = orah ? 'Attach 12-lead ECG XML' : 'Attach ECG XML or image'
-  $('#attach').hidden = !!attachment || messages.length > 0
-  $('#attachment').hidden = !attachment || messages.length > 0
+  $('#attach').hidden = !!attachment || locked
+  $('#attachment').hidden = !attachment || locked
   $('#attachment span').textContent = attachment?.name || ''
   $('#model summary span').textContent = orah ? 'ECG Language Model' : 'Agent'
   for (const button of model.querySelectorAll('button')) {
@@ -317,8 +319,10 @@ async function attach(files) {
   if (!files.length || busy) return
   const selected = files[0]
   const type = classifyFile(selected)
-  if (messages.length || attachment || files.length !== 1) {
-    error.textContent = 'Attach one file at the start of a chat.'
+  if (backend === 'orah' && messages.length) {
+    error.textContent = 'Orah only accepts an ECG XML on the first turn.'
+  } else if (attachment || files.length !== 1) {
+    error.textContent = 'Attach one file per message.'
   } else if (backend === 'orah' && type !== 'xml') {
     error.textContent = 'Orah only supports 12-lead ECG XML files.'
   } else if (!type) {
@@ -348,7 +352,9 @@ $('#attachment button').onclick = () => {
 }
 document.ondragover = event => {
   event.preventDefault()
-  if (event.dataTransfer.types.includes('Files')) form.classList.add('dragging')
+  if (event.dataTransfer.types.includes('Files') && !(backend === 'orah' && messages.length)) {
+    form.classList.add('dragging')
+  }
 }
 document.ondragleave = event => {
   if (!event.relatedTarget) form.classList.remove('dragging')
@@ -388,6 +394,8 @@ reset.onclick = () => {
   controller = null
   fetch(`/api/${backend}/reset`, { method: 'POST' }).catch(() => {})
   messages.length = 0
+  for (const url of blobUrls) URL.revokeObjectURL(url)
+  blobUrls.length = 0
   clearAttachment()
   usedTokens = 0
   tokensPerSec = null
@@ -412,22 +420,25 @@ form.onsubmit = async event => {
   error.textContent = ''
   model.open = false
 
+  const pending = attachment
+  attachment = null
   let plot = null
-  if (attachment && !messages.length) {
+  if (pending) {
     plot = document.createElement('img')
     plot.className = 'plot'
-    plot.src = attachment.url
-    plot.alt = attachment.name
+    plot.src = pending.url
+    plot.alt = pending.name
     plot.onerror = () => plot.remove()
     thread.append(plot)
   }
   const user = element('div', content)
   user.className = 'user'
-  if (attachment && !messages.length) user.prepend(element('small', attachment.name))
+  if (pending) user.prepend(element('small', pending.name))
   const reply = element('div', 'Thinking…')
   reply.className = 'pending'
   thread.append(user, reply)
-  messages.push({ role: 'user', content })
+  const message = { role: 'user', content }
+  messages.push(message)
   input.value = ''
 
   const rTurn = document.createElement('div')
@@ -449,15 +460,14 @@ form.onsubmit = async event => {
   controller = new AbortController()
 
   try {
-    const payload = { messages }
-    if (attachment) {
-      attachment.data ??= await readFile(attachment.file)
-      payload.file = { type: attachment.type, data: attachment.data }
+    if (pending) {
+      pending.data ??= await readFile(pending.file)
+      message.file = { type: pending.type, data: pending.data }
     }
     const data = await streamRequest('/api/' + backend, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ messages }),
       signal: controller.signal,
     }, ev => {
       if (id !== runId) return
@@ -487,6 +497,7 @@ form.onsubmit = async event => {
       }
     })
     if (id !== runId) return
+    if (pending?.blob) blobUrls.push(pending.url)
     if (rRaf) { cancelAnimationFrame(rRaf); flushReasoning() }
     if (typeof data.tokens === 'number') usedTokens = data.tokens
     if (data.tokens_per_sec > 0) tokensPerSec = data.tokens_per_sec
@@ -503,10 +514,13 @@ form.onsubmit = async event => {
     user.remove()
     reply.remove()
     messages.pop()
+    attachment = pending
     input.value = content
     error.textContent = err.message
   } finally {
-    if (id === runId) {
+    if (id !== runId) {
+      if (pending?.blob) URL.revokeObjectURL(pending.url)
+    } else {
       controller = null
       busy = false
       reasoningStatus.textContent = ''

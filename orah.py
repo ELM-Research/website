@@ -113,7 +113,7 @@ def main():
     max_tokens = model.config.max_context_length
     lock = threading.Lock()
     cancel = threading.Event()
-    session = {"visible": [], "raw": [], "signal": None, "tokens": 0}
+    session = {"visible": [], "raw": [], "file": None, "signal": None, "tokens": 0}
 
     def info():
         return {"tokens": session["tokens"], "max_tokens": max_tokens}
@@ -121,27 +121,43 @@ def main():
     def reset():
         cancel.set()
         with lock:
-            session.update(visible=[], raw=[], signal=None, tokens=0)
+            session.update(visible=[], raw=[], file=None, signal=None, tokens=0)
 
-    def chat(messages, kind, raw, emit=None):
+    def chat(messages, files, emit=None):
         with lock:
             cancel.clear()
+            if any(files[1:]):
+                raise ValueError("Orah only accepts an ECG XML on the first turn.")
             continuing = len(messages) > 1 and session["visible"] == messages[:-1]
+            first_file = files[0]
+            if continuing and first_file is not None and first_file != session["file"]:
+                raise ValueError("Orah only accepts an ECG XML on the first turn.")
             raw_replies = list(session["raw"]) if continuing else []
             base_tokens = session["tokens"] if continuing else 0
-            if kind == "xml":
-                signal = session["signal"] if continuing and session["signal"] is not None else read_ecg(raw, 250, target_length=encoder.segment_length)
+            if continuing and first_file is None:
+                active_file, signal = session["file"], session["signal"]
+            elif first_file is None:
+                active_file, signal = None, None
+            else:
+                kind, raw = first_file
+                if kind != "xml":
+                    raise ValueError("Orah only supports 12-lead ECG XML or text.")
+                active_file = first_file
+                signal = (
+                    session["signal"]
+                    if continuing and session["signal"] is not None
+                    else read_ecg(raw, 250, target_length=encoder.segment_length)
+                )
                 if signal.shape != (encoder.num_leads, encoder.segment_length):
                     raise ValueError(f"Expected ECG shape ({encoder.num_leads}, {encoder.segment_length}), got {signal.shape}.")
+
+            if signal is not None:
                 history = prepare_sft_messages(messages, num_ecg_tokens=encoder.num_ecg_tokens)
-            elif kind is None:
-                signal = None
+            else:
                 history = [
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     *[{"role": m["role"], "content": m["content"].replace(ECG_TOKEN, "")} for m in messages],
                 ]
-            else:
-                raise ValueError("Orah only supports 12-lead ECG XML or text.")
 
             reply_idx = 0
             for message in history:
@@ -166,6 +182,7 @@ def main():
             session.update(
                 visible=[*messages, {"role": "assistant", "content": answer}],
                 raw=[*raw_replies, response.replace(ECG_TOKEN, "")],
+                file=active_file,
                 signal=signal,
                 tokens=total_tokens,
             )
