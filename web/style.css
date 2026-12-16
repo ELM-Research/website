@@ -10,11 +10,28 @@ main {
   width: min(720px, 100% - 32px);
   height: 100dvh;
   margin: auto;
-  padding-bottom: 8vh;
+  display: flex;
+  flex-direction: column;
+}
+#topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 4px 10px;
+}
+main.active #topbar { border-bottom: 1px solid #efefef }
+#stats { font-size: 13px; color: #666; font-variant-numeric: tabular-nums }
+#stats.limit { color: #ba2929 }
+#stage {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  padding-bottom: 8vh;
 }
+main.active #stage { justify-content: flex-start; padding-bottom: 24px }
 button, summary {
   display: flex;
   align-items: center;
@@ -30,7 +47,8 @@ button, summary {
 }
 button:hover, summary:hover, details[open] summary { background: #f4f4f4 }
 button:focus-visible, summary:focus-visible { outline: 2px solid #777 }
-button:disabled { color: #999; cursor: default }
+button:disabled { color: #aaa; cursor: default }
+button:disabled:hover { background: none }
 svg {
   width: 21px;
   height: 21px;
@@ -40,6 +58,9 @@ svg {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+#reset { padding: 6px 12px; border-radius: 20px; border: 1px solid #e4e4e4; font-size: 13px; font-weight: 500; gap: 6px }
+#reset svg { width: 15px; height: 15px }
+#reset:disabled { border-color: #efefef }
 #trace {
   position: relative;
   width: min(360px, 78%);
@@ -62,6 +83,16 @@ svg {
   height: 100%;
   stroke-width: 2.1;
   mask-image: linear-gradient(90deg, transparent, black 20% 80%, transparent);
+}
+#preview, #thread .plot {
+  display: block;
+  width: 100%;
+  max-height: min(44dvh, 420px);
+  object-fit: contain;
+  margin-bottom: 20px;
+  border: 1px solid #e6e6e6;
+  border-radius: 14px;
+  background: white;
 }
 form {
   position: relative;
@@ -90,11 +121,11 @@ textarea {
 }
 textarea::placeholder { color: #858585; opacity: 1 }
 #controls { display: flex; align-items: center; gap: 8px; font-size: 14px }
-#attach, #send, #reset { width: 36px; height: 36px; border-radius: 50% }
+#attach, #send { width: 36px; height: 36px; border-radius: 50% }
 #attach { border: 1px solid #ddd }
 #send { background: #1e1e1e; color: white }
 #send:hover { background: #393939 }
-#send:disabled { opacity: .5 }
+#send:disabled { opacity: .4; background: #1e1e1e; color: white }
 #send svg { stroke-width: 2.2 }
 details { position: relative }
 summary { list-style: none; padding: 7px 10px; border-radius: 20px; font-weight: 500 }
@@ -133,19 +164,17 @@ small { font-size: 13px; color: #777; display: block }
 #attachment button { width: 25px; height: 25px; margin-left: 8px }
 #attachment svg { width: 16px }
 #error { font-size: 14px; color: #ba2929; margin: 8px 7px 0 }
-#error:empty, #thread:empty, main.active #trace { display: none }
-main.active { padding-bottom: 24px }
-#reset { position: fixed; top: 14px; right: 16px; background-color: white }
-#reset:hover { background-color: #f4f4f4 }
+#error:empty, #thread:empty, main.active #trace, main.has-preview #trace { display: none }
 #thread {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  padding: 48px 6px 0;
+  padding: 18px 6px 8px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-#thread > div { margin-bottom: 28px }
+#thread > div { margin-bottom: 24px }
 #thread .user {
   width: fit-content;
   max-width: 85%;
@@ -154,12 +183,12 @@ main.active { padding-bottom: 24px }
   background: #f4f4f4;
   border-radius: 21px;
 }
-#thread small { margin-bottom: 4px }
+#thread small { margin-bottom: 4px; font-variant-numeric: tabular-nums }
 #thread .pending { color: #777 }
 @media (max-width: 560px) {
   form { padding: 14px 10px 10px; border-radius: 22px }
   #controls { gap: 3px; font-size: 13px }
   #model .menu { right: -40px }
   #trace { margin-bottom: 20px }
-  main.active { padding-bottom: 12px }
+  main.active #stage { padding-bottom: 12px }
 }

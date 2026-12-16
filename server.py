@@ -25,30 +25,11 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, status, message):
         self.reply(status, json.dumps({"error": message}).encode())
 
-    def do_GET(self):
-        route = self.path.split("?", 1)[0]
-        if route not in FILES:
-            return self.send_error(404)
-        path = WEB / FILES[route]
-        mime = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
-        self.reply(200, path.read_bytes(), mime[path.suffix] + "; charset=utf-8")
-
-    def do_POST(self):
-        if self.path not in MODELS:
-            return self.send_error(404)
-        if self.headers.get_content_type() != "application/json":
-            return self.error(415, "Expected JSON.")
+    def forward(self, method, route, body=None, headers=None, timeout=600):
+        name, port = MODELS[route.removesuffix("/reset")]
+        connection = http.client.HTTPConnection(UPSTREAM_HOST, port, timeout=timeout)
         try:
-            size = int(self.headers.get("Content-Length", 0))
-        except ValueError:
-            return self.error(400, "Invalid request size.")
-        if size <= 0:
-            return self.error(400, "Empty request.")
-
-        name, port = MODELS[self.path]
-        connection = http.client.HTTPConnection(UPSTREAM_HOST, port, timeout=600)
-        try:
-            connection.request("POST", self.path, self.rfile.read(size), {"Content-Type": "application/json"})
+            connection.request(method, route, body, headers or {})
             response = connection.getresponse()
             status, data = response.status, response.read()
         except TimeoutError:
@@ -58,6 +39,32 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             connection.close()
         self.reply(status, data)
+
+    def do_GET(self):
+        route = self.path.split("?", 1)[0]
+        if route in MODELS:
+            return self.forward("GET", route, timeout=5)
+        if route not in FILES:
+            return self.send_error(404)
+        path = WEB / FILES[route]
+        mime = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
+        self.reply(200, path.read_bytes(), mime[path.suffix] + "; charset=utf-8")
+
+    def do_POST(self):
+        route = self.path.split("?", 1)[0]
+        if route.endswith("/reset") and route.removesuffix("/reset") in MODELS:
+            return self.forward("POST", route, b"", timeout=10)
+        if route not in MODELS:
+            return self.send_error(404)
+        if self.headers.get_content_type() != "application/json":
+            return self.error(415, "Expected JSON.")
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return self.error(400, "Invalid request size.")
+        if size <= 0:
+            return self.error(400, "Empty request.")
+        self.forward("POST", route, self.rfile.read(size), {"Content-Type": "application/json"})
 
 
 def main():
