@@ -1,2 +1,4 @@
 eko/
 torchtitan/
+__pycache__/
+/*.xml

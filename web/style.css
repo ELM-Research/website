@@ -1,0 +1,165 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  color: #202020;
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  width: min(720px, 100% - 32px);
+  height: 100dvh;
+  margin: auto;
+  padding-bottom: 8vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+button, summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+button:hover, summary:hover, details[open] summary { background: #f4f4f4 }
+button:focus-visible, summary:focus-visible { outline: 2px solid #777 }
+button:disabled { color: #999; cursor: default }
+svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#trace {
+  position: relative;
+  width: min(360px, 78%);
+  aspect-ratio: 3;
+  margin: 0 auto 32px;
+  color: #e73635;
+}
+#trace::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(#fae5e5 1px, transparent 1px),
+                    linear-gradient(90deg, #fae5e5 1px, transparent 1px);
+  background-size: 10px 10px;
+  mask-image: radial-gradient(ellipse, black 20%, transparent 72%);
+}
+#trace svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  stroke-width: 2.1;
+  mask-image: linear-gradient(90deg, transparent, black 20% 80%, transparent);
+}
+form {
+  position: relative;
+  width: 100%;
+  border-radius: 26px;
+  border: 1px solid #dedede;
+  background: white;
+  padding: 18px 14px 14px;
+  box-shadow: 0 2px 6px #00000006, 0 8px 30px #00000006;
+}
+form:focus-within { border-color: #ccc }
+form.dragging { outline: 2px dashed #e73635; outline-offset: 5px }
+textarea {
+  display: block;
+  width: 100%;
+  padding: 0 7px;
+  max-height: min(200px, 32dvh);
+  margin-bottom: 24px;
+  resize: none;
+  outline: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  color: inherit;
+}
+textarea::placeholder { color: #858585; opacity: 1 }
+#controls { display: flex; align-items: center; gap: 8px; font-size: 14px }
+#attach, #send, #reset { width: 36px; height: 36px; border-radius: 50% }
+#attach { border: 1px solid #ddd }
+#send { background: #1e1e1e; color: white }
+#send:hover { background: #393939 }
+#send:disabled { opacity: .5 }
+#send svg { stroke-width: 2.2 }
+details { position: relative }
+summary { list-style: none; padding: 7px 10px; border-radius: 20px; font-weight: 500 }
+summary::-webkit-details-marker { display: none }
+#model { margin-left: auto }
+#model summary svg { width: 15px; stroke-width: 2.4 }
+.menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  width: 235px;
+  max-height: min(350px, 49dvh);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px #0001, 0 1px 4px #0001;
+  background: white;
+  z-index: 1;
+}
+#model .menu { right: 0 }
+.menu button { width: 100%; padding: 9px 11px; text-align: left; justify-content: space-between }
+.menu button[aria-pressed=true]::after { content: "✓" }
+small { font-size: 13px; color: #777; display: block }
+#attachment {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid #e4e4e4;
+  border-radius: 12px;
+  padding: 5px 6px 5px 12px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+#attachment span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#attachment button { width: 25px; height: 25px; margin-left: 8px }
+#attachment svg { width: 16px }
+#error { font-size: 14px; color: #ba2929; margin: 8px 7px 0 }
+#error:empty, #thread:empty, main.active #trace { display: none }
+main.active { padding-bottom: 24px }
+#reset { position: fixed; top: 14px; right: 16px; background-color: white }
+#reset:hover { background-color: #f4f4f4 }
+#thread {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 48px 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#thread > div { margin-bottom: 28px }
+#thread .user {
+  width: fit-content;
+  max-width: 85%;
+  margin-left: auto;
+  padding: 10px 17px;
+  background: #f4f4f4;
+  border-radius: 21px;
+}
+#thread small { margin-bottom: 4px }
+#thread .pending { color: #777 }
+@media (max-width: 560px) {
+  form { padding: 14px 10px 10px; border-radius: 22px }
+  #controls { gap: 3px; font-size: 13px }
+  #model .menu { right: -40px }
+  #trace { margin-bottom: 20px }
+  main.active { padding-bottom: 12px }
+}

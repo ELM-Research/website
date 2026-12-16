@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECG Chat</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/chat.js" defer></script>
+</head>
+<body>
+  <main>
+    <button id="reset" type="button" title="New chat" aria-label="New chat" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M17.5 3.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+    </button>
+    <section id="thread" role="log" aria-label="Conversation"></section>
+    <div id="trace" aria-hidden="true">
+      <svg viewBox="0 0 360 120">
+        <path id="beat" d="M0 70l18 .3 5-.6 5 .4 6-.2c7 0 8-7 15-7s8 7 15 7l8 .2 4-.4 4 .5 3 5 2-2 4-49 2-6 3 54 2 20 4-23 3-.9 8 .6c14 0 16-15 28-15s14 16 28 16l6 .4 7-.3"/>
+        <use href="#beat" x="180"/>
+      </svg>
+    </div>
+    <form>
+      <div id="attachment" hidden>
+        <span></span>
+        <button type="button" aria-label="Remove file" title="Remove file">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
+        </button>
+      </div>
+      <textarea rows="1" aria-label="Message" placeholder="Ask about an ECG…" autofocus></textarea>
+      <div id="controls">
+        <input id="file" type="file" hidden>
+        <button id="attach" type="button" aria-label="Attach ECG">
+          <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
+        </button>
+        <details id="model">
+          <summary>
+            <span>Agent</span>
+            <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="menu">
+            <button type="button" value="agent" aria-pressed="true">
+              <span>Agent<small>Eko · XML, image, or text</small></span>
+            </button>
+            <button type="button" value="orah" aria-pressed="false">
+              <span>ECG Language Model<small>Orah · 12-lead XML</small></span>
+            </button>
+          </div>
+        </details>
+        <button id="send" type="submit" aria-label="Send message" title="Send">
+          <svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+        </button>
+      </div>
+      <div id="error" role="alert"></div>
+    </form>
+  </main>
+</body>
+</html>

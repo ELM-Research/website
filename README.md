@@ -1,1 +1,91 @@
-# website
+# ECG chat
+
+Run the three repos anywhere on the same computer, each in its own environment.
+They communicate over localhost. No shared checkout or Python path is required.
+
+For a fresh checkout, copy the following files from this repo once if they
+aren't already present in the model repos.
+
+| Destination | Files |
+| --- | --- |
+| Eko root | `agent.py`, `ecg_chat.py` |
+| TorchTitan root | `orah.py`, `ecg_chat.py` |
+
+`ecg_chat.py` contains the HTTP handler and XML reader. The website itself
+needs only `server.py` and `web/` and runs with standard Python.
+
+### Agent
+
+Keep SGLang serving `Qwen/Qwen3.8-27B` on port 30001, as in Eko's
+`scripts/run_sglang.sh`. Use an image-capable server for plots.
+Eko runs Python in its existing Linux Bubblewrap (`bwrap`) sandbox.
+
+From `eko/`, with its environment active, run
+
+```bash
+source scripts/common.sh
+python agent.py \
+  --classifier-checkpoint "$W2V_CHECKPOINT" \
+  --delineator-checkpoint "$RUNET_CHECKPOINT"
+```
+
+The adapter loads the full Eko toolbox once (`ecg_analysis`, `ecg_classifier`,
+`ecg_delineator`, `heart_rate`, `pr_interval`, `qrs_duration`, `qtc_interval`).
+Both checkpoints are required so all tools are ready to use. Eko's CodeAct loop
+uses a general prompt and can answer directly, call any of the tools, write and
+run its own Python/tools, or combine them. Each request gets a fresh workspace.
+Use `--sglang-url` or `--model` to change the endpoint or model.
+
+### ECG Language Model
+
+From `torchtitan/`, in the Orah evaluation environment, run
+
+```bash
+python orah.py /path/to/checkpoint/step-N --model 9B
+```
+
+Choose `4B` or `9B` to match the checkpoint. Use `CUDA_VISIBLE_DEVICES` to
+select a free GPU. Orah loads once and uses its evaluation tokenizer, chat
+template and greedy decoder. As in evaluation, `ORAH_TOKENIZER` can point to
+local tokenizer files. Resampling non-250 Hz XML requires SciPy.
+
+### Website
+
+From `website/`, run `python3 server.py` and open [the chat](http://127.0.0.1:8000).
+Either model can run independently. Use de-identified research examples.
+
+Attach one file with the first question. Follow-ups reuse it.
+Start a new chat to change recordings.
+
+- The only signal format is 12-lead GE MUSE `RestingECG` XML with a continuous
+  rhythm waveform, 16-bit samples and leads I, II and V1–V6 (or all 12 leads).
+  The reader derives missing limb leads, converts to mV and ignores the report.
+  Signals use PTB-XL order (`I, II, III, aVR, aVL, aVF, V1–V6`).
+  Eko gets a 500 Hz `record.mat`. Orah is limited to 12-lead XML and always
+  aligns the signal to `(12, 2500)` at 250 Hz (resampling and truncating or
+  right zero-padding to match Orah's encoder `segment_length`).
+- Agent also accepts text alone or any RGB image of any size or format supported
+  by Pillow. The full-resolution RGB image is saved as `plot.png` for Python,
+  and automatically encoded to fit Eko's 5 MB inline image transport limit for
+  Qwen.
+- Orah requires 12-lead XML. Its responses show the final answer.
+
+### Local HTTP protocol
+
+The browser keeps the conversation in memory and sends the visible history
+and attachment on each turn. The website forwards JSON to Eko on port 8001
+or Orah on 8002. All three servers bind to `127.0.0.1`.
+
+Send `POST /api/agent` or `POST /api/orah` with `Content-Type: application/json`.
+
+```json
+{
+  "messages": [{"role": "user", "content": "What is the heart rate?"}],
+  "file": {"type": "xml", "data": "<base64 file bytes>"}
+}
+```
+
+Use `"type": "image"` for images. Omit `file` for text alone.
+Append the assistant answer and next user question
+for follow-ups. Success returns `{"answer":"..."}` and errors return
+`{"error":"..."}` with a non-2xx status. Neither adapter stores chat history.
