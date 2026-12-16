@@ -9,6 +9,10 @@ const model = $('#model')
 const error = $('#error')
 const stats = $('#stats')
 const reset = $('#reset')
+const toggleReasoning = $('#toggle-reasoning')
+const reasoning = $('#reasoning')
+const reasoningBody = $('#reasoning-body')
+const reasoningStatus = $('#reasoning-status')
 
 const messages = []
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6']
@@ -23,9 +27,9 @@ let backend = 'agent'
 let attachment = null
 let busy = false
 let usedTokens = 0
-let maxTokens = null
 let tokensPerSec = null
 let runId = 0
+let controller = null
 
 function resizeInput() {
   input.style.height = 'auto'
@@ -34,7 +38,6 @@ function resizeInput() {
 
 function refresh() {
   const orah = backend === 'orah'
-  const atLimit = maxTokens != null && usedTokens >= maxTokens
   const showPreview = !messages.length && !!attachment?.url
   file.accept = orah ? '.xml' : '.xml,image/*'
   $('#attach').title = orah ? 'Attach 12-lead ECG XML' : 'Attach ECG XML or image'
@@ -54,39 +57,122 @@ function refresh() {
     preview.src = attachment.url
     preview.alt = attachment.name
   }
-  const limitText = maxTokens ? maxTokens.toLocaleString() : '—'
   const speedText = tokensPerSec ? ` · ${tokensPerSec.toFixed(1)} tok/s` : ''
-  stats.textContent = `${usedTokens.toLocaleString()} / ${limitText} tokens${speedText}`
-  stats.classList.toggle('limit', atLimit)
+  stats.textContent = `${usedTokens.toLocaleString()} tokens${speedText}`
   reset.disabled = !messages.length && !attachment && !busy
   form.inert = busy
-  $('#send').disabled = busy || atLimit
+  $('#send').disabled = busy
 }
 
 function element(tag, text) {
   const node = document.createElement(tag)
-  node.textContent = text
+  if (text !== undefined) node.textContent = text
   return node
 }
 
-async function fetchLimits(target) {
-  try {
-    const response = await fetch('/api/' + target)
-    if (!response.ok) return
-    const data = await response.json()
-    if (target === backend && data?.max_tokens > 0) {
-      maxTokens = data.max_tokens
-      refresh()
-    }
-  } catch {}
+function codeBlock(code, lang) {
+  const clean = (lang || '').trim().toLowerCase()
+  const label = !clean ? 'code' : (clean === 'python-run' || clean === 'py' ? 'python' : clean)
+  const text = code.replace(/\n$/, '')
+  const wrap = document.createElement('div')
+  wrap.className = 'code'
+  const head = document.createElement('div')
+  head.className = 'code-head'
+  const copy = element('button', 'Copy')
+  copy.type = 'button'
+  copy.onclick = () => navigator.clipboard?.writeText(text).then(() => {
+    copy.textContent = 'Copied'
+    setTimeout(() => { copy.textContent = 'Copy' }, 1200)
+  }).catch(() => {})
+  head.append(element('span', label), copy)
+  const pre = document.createElement('pre')
+  pre.append(element('code', text))
+  wrap.append(head, pre)
+  return wrap
 }
 
-async function request(url, options) {
-  const response = await fetch(url, options)
-  let data = null
-  try { data = await response.json() } catch {}
-  if (!response.ok) throw new Error(data?.error || response.statusText || 'Request failed.')
-  return data
+function renderContent(text) {
+  const frag = document.createDocumentFragment()
+  const addProse = raw => {
+    const trimmed = raw.replace(/^\n+|\n+$/g, '')
+    if (!trimmed) return
+    const div = document.createElement('div')
+    div.className = 'prose'
+    const parts = trimmed.split(/(`[^`\n]+`)/g)
+    for (const part of parts) {
+      if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
+        const code = element('code', part.slice(1, -1))
+        code.className = 'inline-code'
+        div.append(code)
+      } else if (part) {
+        div.append(part)
+      }
+    }
+    frag.append(div)
+  }
+
+  let fence = null, lang = '', buf = [], prose = []
+  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+    if (!fence) {
+      const m = line.match(/^[ \t]{0,3}(`{3,})[ \t]*([^\s`]*)[ \t]*$/)
+      if (m) {
+        addProse(prose.join('\n'))
+        prose = []
+        fence = m[1]
+        lang = m[2]
+        buf = []
+      } else {
+        prose.push(line)
+      }
+    } else if (new RegExp(`^[ \\t]{0,3}\`{${fence.length},}[ \\t]*$`).test(line)) {
+      frag.append(codeBlock(buf.join('\n'), lang))
+      fence = null
+    } else {
+      buf.push(line)
+    }
+  }
+  if (fence) frag.append(codeBlock(buf.join('\n'), lang))
+  else addProse(prose.join('\n'))
+  return frag
+}
+
+async function streamRequest(url, options, onEvent) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { ...(options.headers || {}), Accept: 'text/event-stream' },
+  })
+  if (!response.ok) {
+    let data = null
+    try { data = await response.json() } catch {}
+    throw new Error(data?.error || response.statusText || 'Request failed.')
+  }
+  if (!(response.headers.get('content-type') || '').includes('text/event-stream') || !response.body) {
+    return response.json()
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = '', result = null
+  const handle = line => {
+    const clean = line.replace(/\r$/, '')
+    if (!clean.startsWith('data:')) return
+    const ev = JSON.parse(clean.slice(5).trim())
+    if (ev.type === 'done') result = ev
+    else if (ev.type === 'error') throw new Error(ev.error || 'Request failed.')
+    else onEvent(ev)
+  }
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    let nl
+    while ((nl = buf.indexOf('\n')) !== -1) {
+      handle(buf.slice(0, nl))
+      buf = buf.slice(nl + 1)
+    }
+  }
+  for (const line of (buf + decoder.decode()).split('\n')) if (line) handle(line)
+  if (!result) throw new Error('Connection closed before receiving an answer.')
+  return result
 }
 
 function classifyFile(selected) {
@@ -194,6 +280,14 @@ function clearAttachment() {
   attachment = null
 }
 
+function setReasoning(open) {
+  reasoning.hidden = !open
+  toggleReasoning.setAttribute('aria-pressed', String(open))
+  if (open) reasoningBody.scrollTop = reasoningBody.scrollHeight
+}
+toggleReasoning.onclick = () => setReasoning(reasoning.hidden)
+$('#close-reasoning').onclick = () => setReasoning(false)
+
 document.addEventListener('click', event => {
   if (!model.contains(event.target)) model.open = false
 })
@@ -214,10 +308,8 @@ $('#model .menu').onclick = event => {
     return
   }
   backend = choice
-  maxTokens = null
   error.textContent = ''
   refresh()
-  fetchLimits(backend)
   input.focus()
 }
 
@@ -292,6 +384,8 @@ input.onkeydown = event => {
 
 reset.onclick = () => {
   runId++
+  controller?.abort()
+  controller = null
   fetch(`/api/${backend}/reset`, { method: 'POST' }).catch(() => {})
   messages.length = 0
   clearAttachment()
@@ -299,6 +393,8 @@ reset.onclick = () => {
   tokensPerSec = null
   busy = false
   thread.replaceChildren()
+  reasoningBody.replaceChildren()
+  reasoningStatus.textContent = ''
   input.value = ''
   error.textContent = ''
   refresh()
@@ -311,10 +407,6 @@ form.onsubmit = async event => {
   event.preventDefault()
   const content = input.value.trim()
   if (!content || busy) return
-  if (maxTokens != null && usedTokens >= maxTokens) {
-    error.textContent = 'Token limit reached. Restart the conversation to continue.'
-    return
-  }
   const id = ++runId
   busy = true
   error.textContent = ''
@@ -337,8 +429,24 @@ form.onsubmit = async event => {
   thread.append(user, reply)
   messages.push({ role: 'user', content })
   input.value = ''
+
+  const rTurn = document.createElement('div')
+  rTurn.className = 'r-turn'
+  let rText = '', rBlock = null, rRaf = 0
+  const scrollReasoning = stick => { if (stick) reasoningBody.scrollTop = reasoningBody.scrollHeight }
+  const flushReasoning = () => {
+    rRaf = 0
+    if (!rBlock) return
+    const stick = reasoningBody.scrollHeight - reasoningBody.scrollTop - reasoningBody.clientHeight < 48
+    const cleaned = rText.replace(/<think>\n?/g, '').replace(/<\/think>/g, '\n\n').replace(/<done\s*\/?>\s*$/, '')
+    rBlock.replaceChildren(renderContent(cleaned))
+    scrollReasoning(stick)
+  }
+  reasoningStatus.textContent = 'Thinking…'
+
   refresh()
   thread.scrollTop = thread.scrollHeight
+  controller = new AbortController()
 
   try {
     const payload = { messages }
@@ -346,20 +454,51 @@ form.onsubmit = async event => {
       attachment.data ??= await readFile(attachment.file)
       payload.file = { type: attachment.type, data: attachment.data }
     }
-    const data = await request('/api/' + backend, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    const data = await streamRequest('/api/' + backend, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    }, ev => {
+      if (id !== runId) return
+      if (ev.type === 'status' && ev.text) {
+        reply.textContent = ev.text
+        reasoningStatus.textContent = ev.text
+      } else if (ev.type === 'delta' && ev.text) {
+        if (!rTurn.isConnected) reasoningBody.append(rTurn)
+        if (!rBlock) { rBlock = document.createElement('div'); rTurn.append(rBlock) }
+        rText += ev.text
+        if (!rRaf) rRaf = requestAnimationFrame(flushReasoning)
+      } else if (ev.type === 'result') {
+        if (rRaf) { cancelAnimationFrame(rRaf); flushReasoning() }
+        if (!rTurn.isConnected) reasoningBody.append(rTurn)
+        const stick = reasoningBody.scrollHeight - reasoningBody.scrollTop - reasoningBody.clientHeight < 48
+        const box = document.createElement('div')
+        box.className = 'r-out' + (ev.returncode ? ' fail' : '')
+        box.append(element('div', ev.returncode ? `Exit ${ev.returncode}` : 'Output'), element('pre', (ev.output || '').trimEnd() || '(no output)'))
+        rTurn.append(box)
+        rText = ''
+        rBlock = null
+        scrollReasoning(stick)
+      } else if (ev.type === 'usage') {
+        if (typeof ev.tokens === 'number') usedTokens = ev.tokens
+        if (ev.tokens_per_sec > 0) tokensPerSec = ev.tokens_per_sec
+        refresh()
+      }
     })
     if (id !== runId) return
+    if (rRaf) { cancelAnimationFrame(rRaf); flushReasoning() }
     if (typeof data.tokens === 'number') usedTokens = data.tokens
-    if (data.max_tokens > 0) maxTokens = data.max_tokens
     if (data.tokens_per_sec > 0) tokensPerSec = data.tokens_per_sec
     messages.push({ role: 'assistant', content: data.answer })
     reply.className = 'assistant'
     const label = (backend === 'agent' ? 'Agent' : 'Orah') + (data.tokens_per_sec > 0 ? ` · ${data.tokens_per_sec.toFixed(1)} tok/s` : '')
-    reply.replaceChildren(element('small', label), data.answer)
+    reply.replaceChildren(element('small', label), renderContent(data.answer))
     reply.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   } catch (err) {
     if (id !== runId) return
+    if (rRaf) cancelAnimationFrame(rRaf)
+    rTurn.remove()
     plot?.remove()
     user.remove()
     reply.remove()
@@ -368,7 +507,9 @@ form.onsubmit = async event => {
     error.textContent = err.message
   } finally {
     if (id === runId) {
+      controller = null
       busy = false
+      reasoningStatus.textContent = ''
       refresh()
       input.focus({ preventScroll: true })
     }
@@ -376,4 +517,3 @@ form.onsubmit = async event => {
 }
 
 refresh()
-fetchLimits(backend)

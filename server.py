@@ -20,7 +20,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def error(self, status, message):
         self.reply(status, json.dumps({"error": message}).encode())
@@ -31,6 +34,19 @@ class Handler(BaseHTTPRequestHandler):
         try:
             connection.request(method, route, body, headers or {})
             response = connection.getresponse()
+            content_type = response.getheader("Content-Type") or "application/json"
+            if "text/event-stream" in content_type.lower():
+                self.send_response(response.status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    while line := response.readline():
+                        self.wfile.write(line)
+                        self.wfile.flush()
+                except (OSError, http.client.HTTPException):
+                    pass
+                return
             status, data = response.status, response.read()
         except TimeoutError:
             return self.error(504, f"{name} timed out.")
@@ -64,7 +80,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "Invalid request size.")
         if size <= 0:
             return self.error(400, "Empty request.")
-        self.forward("POST", route, self.rfile.read(size), {"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        if accept := self.headers.get("Accept"):
+            headers["Accept"] = accept
+        self.forward("POST", route, self.rfile.read(size), headers)
 
 
 def main():

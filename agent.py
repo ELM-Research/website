@@ -2,6 +2,7 @@
 
 import argparse
 import atexit
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, suppress
 import http.client
 import json
@@ -155,9 +156,10 @@ def _query_max_context(sglang_url, model, api_key=None):
 
 
 class _TrackedChat(ChatCompletions):
-    def __init__(self, endpoint, model, api_key, max_tokens, stats):
+    def __init__(self, endpoint, model, api_key, max_tokens, stats, emit_ref=None):
         super().__init__("SGLang", endpoint, model, api_key, max_tokens)
         self.stats = stats
+        self.emit_ref = emit_ref
 
     def generate(self, system, messages, on_text):
         payload = {
@@ -173,6 +175,7 @@ class _TrackedChat(ChatCompletions):
         conn = connect(self.url.hostname, self.url.port, timeout=300)
         headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})}
         parts, prompt_toks, comp_toks, total_toks, finish = [], 0, 0, 0, None
+        saw_reasoning = False
         t0 = time.monotonic()
         try:
             conn.connect()
@@ -200,7 +203,16 @@ class _TrackedChat(ChatCompletions):
                         total_toks = int(usage.get("total_tokens") or total_toks)
                     for choice in event.get("choices", []):
                         finish = choice.get("finish_reason") or finish
-                        if text := (choice.get("delta") or {}).get("content"):
+                        delta = choice.get("delta") or {}
+                        emit = self.emit_ref[0] if self.emit_ref else None
+                        if reasoning := (delta.get("reasoning_content") or delta.get("reasoning")):
+                            saw_reasoning = True
+                            if emit:
+                                emit({"type": "delta", "text": reasoning})
+                        if text := delta.get("content"):
+                            if saw_reasoning and emit:
+                                emit({"type": "delta", "text": "\n\n"})
+                                saw_reasoning = False
                             parts.append(text)
                             on_text(text)
                 else:
@@ -215,9 +227,18 @@ class _TrackedChat(ChatCompletions):
         if finish != "stop":
             raise RuntimeError(f"SGLang completion ended with {finish!r}")
         used = total_toks or (prompt_toks + comp_toks)
-        self.stats["tokens"] = used or self.stats["tokens"]
+        if used:
+            self.stats["tokens"] += used
+            self.stats["context_tokens"] = used
         self.stats["gen_tokens"] += comp_toks
         self.stats["gen_time"] += time.monotonic() - t0
+        if (emit := self.emit_ref[0] if self.emit_ref else None) and (used or comp_toks):
+            gen_toks, gen_time = self.stats["gen_tokens"], self.stats["gen_time"]
+            emit({
+                "type": "usage",
+                "tokens": self.stats["tokens"],
+                "tokens_per_sec": round(gen_toks / gen_time, 1) if gen_toks > 0 and gen_time > 0 else None,
+            })
         return "".join(parts), used
 
 
@@ -243,6 +264,8 @@ def main():
     api_key = os.environ.get("SGLANG_API_KEY")
     lock = threading.Lock()
     state = {"session": None, "max_tokens": args.max_context_length}
+    # Keep bwrap's parent thread alive across HTTP requests (Linux PR_SET_PDEATHSIG).
+    spawner = ThreadPoolExecutor(max_workers=1)
 
     def max_tokens():
         if state["max_tokens"] is None:
@@ -260,12 +283,13 @@ def main():
 
     def reset():
         if session := state["session"]:
-            with suppress(OSError):
-                session["agent"].interrupt()
+            if session["agent"].proc.poll() is None:
+                with suppress(OSError):
+                    session["agent"].interrupt()
         with lock:
             close_session()
 
-    def start_session(kind, raw, seed):
+    def start_session(kind, raw, seed, *, prior_tokens=0):
         resources = ExitStack()
         try:
             directory = resources.enter_context(TemporaryDirectory(dir="/tmp"))
@@ -274,10 +298,11 @@ def main():
             runtime.mkdir()
             context, images = prepare_input(workspace, kind, raw, toolbox)
             tool_env = toolbox.start(resources, workspace, runtime, sandbox=True) if kind == "xml" else {}
-            stats = {"tokens": 0, "gen_tokens": 0, "gen_time": 0.0}
+            stats = {"tokens": prior_tokens, "context_tokens": 0, "gen_tokens": 0, "gen_time": 0.0}
+            emit_ref = [None]
 
             def new_conversation():
-                backend = _TrackedChat(endpoint, args.model, api_key, 4096, stats)
+                backend = _TrackedChat(endpoint, args.model, api_key, 4096, stats, emit_ref=emit_ref)
                 for i, message in enumerate(seed):
                     if message["role"] == "user":
                         parts = (eko.Text(message["content"]),) + (images if i == 0 else ())
@@ -294,37 +319,65 @@ def main():
                 workspace, runtime, sandbox=True, feral=False, name=eko.NAME,
                 max_steps=MAX_STEPS, tool_env=tool_env,
             )
-            agent = host.AgentProcess(command, env={})
-            resources.callback(agent.stop)
+            agent = spawner.submit(host.AgentProcess, command, env={}).result()
+
+            def stop_agent():
+                try:
+                    agent.stop()
+                except OSError:
+                    for stream in (agent.proc.stdin, agent.proc.stdout, agent.proc.stderr):
+                        if stream is not None and not stream.closed:
+                            with suppress(OSError):
+                                stream.close()
+
+            resources.callback(stop_agent)
             events = queue.Queue()
-            agent.observer = events.put
+
+            def observe(event):
+                if emit := emit_ref[0]:
+                    if event.type == "delta":
+                        emit({"type": "delta", "text": str(event.value)})
+                    elif event.type == "result":
+                        emit({"type": "result", "output": event.value.output, "returncode": event.value.returncode})
+                    elif event.type == "state" and event.value in ("thinking", "running Python"):
+                        emit({"type": "status", "text": "Running Python…" if event.value == "running Python" else "Thinking…"})
+                events.put(event)
+
+            agent.observer = observe
             agent.wait_ready()
-            return {"resources": resources, "agent": agent, "events": events, "images": images, "stats": stats, "visible": list(seed)}
+            return {"resources": resources, "agent": agent, "events": events, "images": images, "stats": stats, "emit": emit_ref, "visible": list(seed)}
         except Exception:
             resources.close()
             raise
 
-    def chat(messages, kind, raw):
+    def chat(messages, kind, raw, emit=None):
         with lock:
             session = state["session"]
             if not (session and len(messages) > 1 and session["visible"] == messages[:-1] and session["agent"].proc.poll() is None):
+                prior_tokens = session["stats"]["tokens"] if (session and len(messages) > 1 and session["visible"] == messages[:-1]) else 0
                 close_session()
-                session = state["session"] = start_session(kind, raw, messages[:-1])
+                session = state["session"] = start_session(kind, raw, messages[:-1], prior_tokens=prior_tokens)
             limit = max_tokens()
-            if limit and session["stats"]["tokens"] >= limit:
+            if limit and session["stats"]["context_tokens"] >= limit:
                 raise ValueError("Token limit reached. Restart the conversation to continue.")
             session["stats"]["gen_tokens"] = 0
             session["stats"]["gen_time"] = 0.0
-            result = answer(
-                session["agent"], session["events"], messages[-1]["content"],
-                timeout=300, max_steps=MAX_STEPS,
-                images=session["images"] if len(messages) == 1 else (),
-            )
+            session["emit"][0] = emit
+            try:
+                result = answer(
+                    session["agent"], session["events"], messages[-1]["content"],
+                    timeout=300, max_steps=MAX_STEPS,
+                    images=session["images"] if len(messages) == 1 else (),
+                )
+            finally:
+                session["emit"][0] = None
             reply = result["response"] if result["status"] == "ok" else (
                 _fallback_answer(result.get("trace", ())) if result.get("error") == "No completed answer" else ""
             )
             if not reply:
                 close_session()
+                if result.get("error") == "Interrupted":
+                    raise InterruptedError("Interrupted")
                 raise RuntimeError(result["error"])
             session["visible"] = [*messages, {"role": "assistant", "content": reply}]
             gen_toks, gen_time = session["stats"]["gen_tokens"], session["stats"]["gen_time"]

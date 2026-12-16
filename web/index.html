@@ -9,13 +9,20 @@
   <script src="/chat.js" defer></script>
 </head>
 <body>
+  <div id="layout">
   <main>
     <header id="topbar">
-      <span id="stats">0 / — tokens</span>
-      <button id="reset" type="button" title="Restart conversation" disabled>
-        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
-        <span>Restart</span>
-      </button>
+      <span id="stats">0 tokens</span>
+      <div id="actions">
+        <button id="toggle-reasoning" type="button" aria-pressed="false" title="Show reasoning">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+          <span>Reasoning</span>
+        </button>
+        <button id="reset" type="button" title="Restart conversation" disabled>
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
+          <span>Restart</span>
+        </button>
+      </div>
     </header>
     <div id="stage">
       <section id="thread" role="log" aria-label="Conversation"></section>
@@ -61,5 +68,16 @@
       </form>
     </div>
   </main>
+  <aside id="reasoning" aria-label="Reasoning" hidden>
+    <header>
+      <span>Reasoning</span>
+      <span id="reasoning-status"></span>
+      <button id="close-reasoning" type="button" aria-label="Hide reasoning" title="Hide reasoning">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
+      </button>
+    </header>
+    <div id="reasoning-body"></div>
+  </aside>
+  </div>
 </body>
 </html>
