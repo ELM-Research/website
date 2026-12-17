@@ -29,13 +29,12 @@ python agent.py \
   --delineator-checkpoint "$RUNET_CHECKPOINT"
 ```
 
-The adapter loads the full Eko toolbox once (`ecg_analysis`, `ecg_classifier`,
-`ecg_delineator`, `heart_rate`, `pr_interval`, `qrs_duration`, `qtc_interval`).
-Both checkpoints are required so all tools are ready to use. Eko's CodeAct loop
-uses a general prompt and can answer directly, call any of the tools, write and
-run its own Python/tools, or combine them. Each request gets a fresh workspace.
-Use `--sglang-url`, `--model`, or `--port` (`AGENT_PORT`, default `8001`) to
-change the endpoint, model, or listening port.
+The adapter loads only the R-U-Net delineator (`ecg_delineator`) and the W2V
+classifier (`ecg_classifier`) once. Both checkpoints are required so both tools
+are ready to use. Eko's CodeAct loop uses a general prompt and can answer
+directly, call either tool, write and run its own Python/tools, or combine them.
+Each request gets a fresh workspace. Use `--sglang-url`, `--model`, or `--port`
+(`AGENT_PORT`, default `8001`) to change the endpoint, model, or listening port.
 
 ### ECG Language Model
 
