@@ -8,10 +8,10 @@ aren't already present in the model repos.
 
 | Destination | Files |
 | --- | --- |
-| Eko root | `agent.py`, `ecg_chat.py` |
-| TorchTitan root | `orah.py`, `ecg_chat.py` |
+| Eko root | `agent.py`, `website_server.py` |
+| TorchTitan root | `orah.py`, `website_server.py` |
 
-`ecg_chat.py` contains the HTTP handler and XML reader. The website itself
+`website_server.py` contains the HTTP handler and XML reader. The website itself
 needs only `server.py` and `web/` and runs with standard Python.
 
 ### Agent
