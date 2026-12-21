@@ -186,18 +186,22 @@ function classifyFile(selected) {
   return null
 }
 
+const UNIT_TO_MV = { mv: 1, millivolt: 1, millivolts: 1, uv: 1e-3, microvolt: 1e-3, microvolts: 1e-3, v: 1e3, volt: 1e3, volts: 1e3 }
+
 function parseMuseXml(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   const rhythm = [...doc.querySelectorAll('RestingECG > Waveform')]
     .find(w => w.querySelector('WaveformType')?.textContent.trim() === 'Rhythm')
   const rate = Number(rhythm?.querySelector('SampleBase')?.textContent)
   if (!rhythm || !(rate > 0)) throw new Error('Could not read ECG XML.')
+  const defaultUnits = (rhythm.querySelector(':scope > LeadAmplitudeUnits')?.textContent || '').trim()
   const leads = {}
   for (const el of rhythm.querySelectorAll('LeadData')) {
     const id = LEAD_ALIASES[el.querySelector('LeadID')?.textContent.trim().toUpperCase()]
     if (!id) continue
-    const scale = Number(el.querySelector('LeadAmplitudeUnitsPerBit')?.textContent) *
-      (el.querySelector('LeadAmplitudeUnits')?.textContent.trim().toUpperCase() === 'MILLIVOLTS' ? 1 : 1e-3)
+    const unitKey = ((el.querySelector('LeadAmplitudeUnits')?.textContent || '').trim() || defaultUnits || 'microvolts')
+      .toLowerCase().replace(/[µμ]/g, 'u')
+    const scale = Number(el.querySelector('LeadAmplitudeUnitsPerBit')?.textContent) * (UNIT_TO_MV[unitKey] ?? 1e-3)
     const raw = atob((el.querySelector('WaveFormData')?.textContent || '').replace(/\s+/g, ''))
     const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
     const view = new DataView(bytes.buffer)

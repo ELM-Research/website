@@ -43,6 +43,7 @@
   let offlineLoaded = false, offlineCases = [], offlineCatalog = []
   let offlineIndex = 0, offlineSavedCount = 0, currentCase = null
   let initialStatements = [], currentStatements = [], offlineSaving = false, offlineLoadSeq = 0
+  let dragIdx = null, ddActive = -1
 
   // Online state
   let onlineXml = null, onlineBusy = false, onlineRunId = 0, onlineController = null
@@ -132,11 +133,53 @@
     }
   }
 
+  function moveStatement(from, to) {
+    if (from === to || from < 0 || to < 0 || from >= currentStatements.length || to >= currentStatements.length) return
+    const [item] = currentStatements.splice(from, 1)
+    currentStatements.splice(to, 0, item)
+    offlineMsg.textContent = ''
+    renderOfflineReport()
+  }
+
+  function clearDropHints() {
+    for (const row of offlineList.children) row.classList.remove('drop-before', 'drop-after')
+  }
+
   function renderOfflineReport() {
     offlineList.replaceChildren()
+    const lastIdx = currentStatements.length - 1
     currentStatements.forEach((stmt, idx) => {
       const li = document.createElement('li')
+      li.draggable = true
       if (CLASSIFICATIONS.has(norm(stmt))) li.className = 'cls-stmt'
+
+      const grip = document.createElement('span')
+      grip.className = 'stmt-drag'
+      grip.title = 'Drag to reorder'
+      grip.setAttribute('aria-hidden', 'true')
+      grip.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg>'
+
+      const label = element('span', stmt)
+      label.className = 'stmt-text'
+
+      const up = document.createElement('button')
+      up.type = 'button'
+      up.className = 'stmt-move'
+      up.title = 'Move up'
+      up.setAttribute('aria-label', `Move ${stmt} up`)
+      up.disabled = idx === 0
+      up.innerHTML = '<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>'
+      up.onclick = () => moveStatement(idx, idx - 1)
+
+      const down = document.createElement('button')
+      down.type = 'button'
+      down.className = 'stmt-move'
+      down.title = 'Move down'
+      down.setAttribute('aria-label', `Move ${stmt} down`)
+      down.disabled = idx === lastIdx
+      down.innerHTML = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>'
+      down.onclick = () => moveStatement(idx, idx + 1)
+
       const del = document.createElement('button')
       del.type = 'button'
       del.className = 'stmt-del'
@@ -149,7 +192,46 @@
         renderOfflineReport()
         if (!stmtDropdown.hidden) renderDropdown()
       }
-      li.append(element('span', stmt), del)
+
+      const actions = document.createElement('div')
+      actions.className = 'stmt-actions'
+      actions.append(up, down, del)
+
+      li.ondragstart = e => {
+        if (e.target.closest('button')) { e.preventDefault(); return }
+        dragIdx = idx
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/plain', String(idx))
+        li.classList.add('dragging')
+      }
+      li.ondragover = e => {
+        if (dragIdx === null) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        const rect = li.getBoundingClientRect()
+        const after = e.clientY > rect.top + rect.height / 2
+        clearDropHints()
+        if (dragIdx !== idx) li.classList.add(after ? 'drop-after' : 'drop-before')
+      }
+      li.ondrop = e => {
+        if (dragIdx === null) return
+        e.preventDefault()
+        const rect = li.getBoundingClientRect()
+        const after = e.clientY > rect.top + rect.height / 2
+        let slot = idx + (after ? 1 : 0)
+        if (dragIdx < slot) slot -= 1
+        const from = dragIdx
+        dragIdx = null
+        clearDropHints()
+        moveStatement(from, slot)
+      }
+      li.ondragend = () => {
+        dragIdx = null
+        li.classList.remove('dragging')
+        clearDropHints()
+      }
+
+      li.append(grip, label, actions)
       offlineList.append(li)
     })
     const modified = currentStatements.length !== initialStatements.length || currentStatements.some((v, i) => v !== initialStatements[i])
@@ -158,11 +240,14 @@
     offlineSave.disabled = offlineSaving || !currentStatements.length
   }
 
+  offlineList.ondragleave = e => { if (!offlineList.contains(e.relatedTarget)) clearDropHints() }
+
   function addStatement(stmt) {
     const clean = stmt.trim()
     if (!clean || currentStatements.some(s => norm(s) === norm(clean))) {
       stmtSearch.value = ''
       stmtDropdown.hidden = true
+      ddActive = -1
       return
     }
     const clsIdx = CLASSIFICATIONS.has(norm(clean)) ? -1 : currentStatements.findIndex(s => CLASSIFICATIONS.has(norm(s)))
@@ -171,7 +256,16 @@
     offlineMsg.textContent = ''
     stmtSearch.value = ''
     stmtDropdown.hidden = true
+    ddActive = -1
     renderOfflineReport()
+  }
+
+  function setDropdownActive(next) {
+    const items = [...stmtDropdown.querySelectorAll('.dd-item:not(.added)')]
+    if (!items.length) { ddActive = -1; return }
+    ddActive = ((next % items.length) + items.length) % items.length
+    items.forEach((btn, i) => btn.classList.toggle('active', i === ddActive))
+    items[ddActive].scrollIntoView({ block: 'nearest' })
   }
 
   function renderDropdown() {
@@ -209,20 +303,31 @@
     if (!matches) { const e = element('div', 'No matching statements.'); e.className = 'dd-cat'; frag.append(e) }
     stmtDropdown.replaceChildren(frag)
     stmtDropdown.hidden = false
+    ddActive = -1
+    if (words.length) setDropdownActive(0)
   }
 
   stmtSearch.onfocus = renderDropdown
   stmtSearch.oninput = renderDropdown
   stmtSearch.onkeydown = e => {
-    if (e.key === 'Escape') { stmtDropdown.hidden = true; stmtSearch.blur() }
-    else if (e.key === 'Enter') {
+    if (e.key === 'Escape') { stmtDropdown.hidden = true; ddActive = -1; stmtSearch.blur() }
+    else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      const first = stmtDropdown.querySelector('.dd-item:not(.added)')
-      if (first) first.dispatchEvent(new MouseEvent('mousedown'))
+      if (stmtDropdown.hidden) renderDropdown()
+      setDropdownActive(ddActive + 1)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (stmtDropdown.hidden) renderDropdown()
+      setDropdownActive(ddActive <= 0 ? -1 : ddActive - 1)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const items = [...stmtDropdown.querySelectorAll('.dd-item:not(.added)')]
+      const pick = (ddActive >= 0 && items[ddActive]) || items[0]
+      if (pick) pick.dispatchEvent(new MouseEvent('mousedown'))
       else if (stmtSearch.value.trim()) addStatement(stmtSearch.value)
     }
   }
-  document.addEventListener('click', e => { if (!e.target.closest('#stmt-picker')) stmtDropdown.hidden = true })
+  document.addEventListener('click', e => { if (!e.target.closest('#stmt-picker')) { stmtDropdown.hidden = true; ddActive = -1 } })
   offlineUndo.onclick = () => { currentStatements = [...initialStatements]; offlineMsg.textContent = ''; renderOfflineReport() }
 
   function updateOfflineNav() {
@@ -243,8 +348,14 @@
     offlineWork.hidden = false
     offlineCaseId.textContent = `Case ${meta.case_id}${meta.dataset ? ' · ' + meta.dataset.toUpperCase() : ''}`
     offlineSavedBadge.hidden = !meta.saved
+    offlinePlot.hidden = true
     offlinePlot.removeAttribute('src')
+    currentCase = null
+    initialStatements = []
+    currentStatements = []
+    renderOfflineReport()
     stmtDropdown.hidden = true
+    ddActive = -1
     stmtSearch.value = ''
 
     try {
@@ -258,7 +369,9 @@
       if (seq !== offlineLoadSeq) return
       const rate = Number(ecgRes.headers.get('X-Sample-Rate')) || 250
       const len = Math.floor(buf.byteLength / (4 * 12))
+      if (!len) throw new Error('Empty ECG signal.')
       offlinePlot.src = plotEcg({ rate, leads: Array.from({ length: 12 }, (_, i) => new Float32Array(buf, i * len * 4, len)) })
+      offlinePlot.hidden = false
 
       currentCase = caseData
       initialStatements = [...caseData.initial_statements]
