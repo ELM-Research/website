@@ -7,23 +7,60 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <script src="/chat.js" defer></script>
+  <script src="/interpret.js" defer></script>
 </head>
 <body>
   <div id="layout">
   <main>
     <header id="topbar">
-      <span id="stats">0 tokens</span>
-      <div id="actions">
-        <button id="toggle-reasoning" type="button" aria-pressed="false" title="Show reasoning">
-          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
-          <span>Reasoning</span>
-        </button>
-        <button id="reset" type="button" title="Restart conversation" disabled>
-          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
-          <span>Restart</span>
-        </button>
+      <div id="nav">
+        <div class="seg" role="tablist" aria-label="Interface">
+          <button id="tab-chat" type="button" role="tab" aria-selected="true">Chat</button>
+          <button id="tab-interpret" type="button" role="tab" aria-selected="false">Interpret</button>
+        </div>
+        <div id="mode-switch" class="seg" role="group" aria-label="Mode" hidden>
+          <button id="mode-offline" type="button" aria-pressed="false">Offline</button>
+          <button id="mode-online" type="button" aria-pressed="true">Online</button>
+        </div>
+      </div>
+
+      <div id="chat-bar" class="bar-right">
+        <span id="stats">0 tokens</span>
+        <div id="actions">
+          <button id="toggle-reasoning" type="button" class="pill" aria-pressed="false" title="Show reasoning">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+            <span>Reasoning</span>
+          </button>
+          <button id="reset" type="button" class="pill" title="Restart conversation" disabled>
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
+            <span>Restart</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="offline-bar" class="bar-right" hidden>
+        <span id="offline-progress"></span>
+        <div class="actions">
+          <button id="offline-prev" type="button" class="pill" disabled>‹ Prev</button>
+          <button id="offline-next" type="button" class="pill" disabled>Next ›</button>
+        </div>
+      </div>
+
+      <div id="online-bar" class="bar-right" hidden>
+        <span id="online-stats">0 tokens</span>
+        <div class="actions">
+          <button id="toggle-decision" type="button" class="pill" aria-pressed="false" title="Show tools and comparison">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+            <span>Tools</span>
+          </button>
+          <button id="online-reset" type="button" class="pill" title="Restart" disabled>
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
+            <span>Restart</span>
+          </button>
+        </div>
       </div>
     </header>
+
     <div id="stage">
       <section id="thread" role="log" aria-label="Conversation"></section>
       <div id="trace" aria-hidden="true">
@@ -67,16 +104,102 @@
         <div id="error" role="alert"></div>
       </form>
     </div>
+
+    <section id="offline-stage" class="interpret-stage" aria-label="Offline ECG review" hidden>
+      <div id="offline-empty" class="empty-note" hidden></div>
+      <div id="offline-work" hidden>
+        <div class="case-meta">
+          <span id="offline-case-id"></span>
+          <span id="offline-saved-badge" class="badge" hidden>Verified</span>
+        </div>
+        <img id="offline-plot" class="plot" alt="12-lead ECG">
+        <div class="card">
+          <div class="card-head">
+            <span>Interpretation</span>
+            <span id="offline-modified" class="muted" hidden>Modified</span>
+            <button id="offline-undo" type="button" class="text-btn" hidden>Reset edits</button>
+          </div>
+          <ul id="offline-list" class="stmt-list" aria-label="Report statements"></ul>
+          <div id="stmt-picker">
+            <input id="stmt-search" type="text" placeholder="Search or add a GE 12SL statement…" autocomplete="off" aria-label="Add statement">
+            <div id="stmt-dropdown" role="listbox" hidden></div>
+          </div>
+          <div class="card-foot">
+            <span id="offline-msg" role="status"></span>
+            <button id="offline-save" type="button" class="primary-btn">Verify &amp; Save</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="online-stage" class="interpret-stage centered" aria-label="Online GE Marquette 12SL" hidden>
+      <div id="online-trace" class="hero-trace" aria-hidden="true">
+        <svg viewBox="0 0 360 120"><use href="#beat"/><use href="#beat" x="180"/></svg>
+      </div>
+      <img id="online-plot" class="plot" alt="12-lead ECG" hidden>
+      <div id="online-result" class="card" hidden>
+        <div class="card-head">
+          <span>Diagnostic Statements</span>
+          <span id="online-run-status" class="muted"></span>
+          <button id="online-copy" type="button" class="text-btn" hidden>Copy</button>
+        </div>
+        <ul id="online-statements" class="stmt-list readonly" aria-label="Diagnostic statements"></ul>
+      </div>
+      <div id="online-drop" class="drop-box">
+        <input id="online-file" type="file" accept=".xml" hidden>
+        <div id="online-attachment" hidden>
+          <span></span>
+          <button id="online-remove" type="button" aria-label="Remove file" title="Remove file">
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
+          </button>
+        </div>
+        <div class="drop-row">
+          <button id="online-attach" type="button" class="circle-btn" aria-label="Attach 12-lead ECG XML" title="Attach 12-lead ECG XML">
+            <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
+          </button>
+          <span id="online-hint">Attach or drop a 12-lead GE MUSE XML</span>
+          <button id="online-run" type="button" class="primary-btn" disabled>Interpret</button>
+        </div>
+        <div id="online-error" class="err" role="alert"></div>
+      </div>
+    </section>
   </main>
-  <aside id="reasoning" aria-label="Reasoning" hidden>
+
+  <aside id="reasoning" class="drawer" aria-label="Reasoning" hidden>
     <header>
       <span>Reasoning</span>
       <span id="reasoning-status"></span>
-      <button id="close-reasoning" type="button" aria-label="Hide reasoning" title="Hide reasoning">
+      <button id="close-reasoning" type="button" class="icon-close" aria-label="Hide reasoning" title="Hide reasoning">
         <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
       </button>
     </header>
     <div id="reasoning-body"></div>
+  </aside>
+
+  <aside id="decision" class="drawer" aria-label="Agent tools and GE comparison" hidden>
+    <header>
+      <span>Tools</span>
+      <span id="decision-status"></span>
+      <div class="seg small" role="group" aria-label="View">
+        <button id="view-path" type="button" aria-pressed="true">Summary</button>
+        <button id="view-trace" type="button" aria-pressed="false">Trace</button>
+      </div>
+      <button id="close-decision" type="button" class="icon-close" aria-label="Hide tools panel" title="Hide">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
+      </button>
+    </header>
+    <div id="decision-body">
+      <div id="decision-empty" class="empty-note">Tools called and comparison with GE 12SL rules appear here.</div>
+      <div id="path-section" hidden>
+        <div class="sec-label">Agent Path</div>
+        <ol id="tool-steps" class="step-flow"></ol>
+      </div>
+      <div id="compare-section" hidden>
+        <div class="sec-label"><span>Comparison</span><span id="compare-meta" class="muted"></span></div>
+        <div id="compare-body"></div>
+      </div>
+    </div>
+    <div id="decision-trace" hidden></div>
   </aside>
   </div>
 </body>

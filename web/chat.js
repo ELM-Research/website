@@ -350,26 +350,30 @@ $('#attachment button').onclick = () => {
   refresh()
   input.focus()
 }
-document.ondragover = event => {
+document.addEventListener('dragover', event => {
+  if (window.ECG?.activeTab !== 'chat') return
   event.preventDefault()
   if (event.dataTransfer.types.includes('Files') && !(backend === 'orah' && messages.length)) {
     form.classList.add('dragging')
   }
-}
-document.ondragleave = event => {
+})
+document.addEventListener('dragleave', event => {
+  if (window.ECG?.activeTab !== 'chat') return
   if (!event.relatedTarget) form.classList.remove('dragging')
-}
-document.ondrop = event => {
+})
+document.addEventListener('drop', event => {
+  if (window.ECG?.activeTab !== 'chat') return
   event.preventDefault()
   form.classList.remove('dragging')
   attach(event.dataTransfer.files)
-}
-document.onpaste = event => {
+})
+document.addEventListener('paste', event => {
+  if (window.ECG?.activeTab !== 'chat') return
   if (event.clipboardData.files.length) {
     event.preventDefault()
     attach(event.clipboardData.files)
   }
-}
+})
 
 function readFile(selected) {
   return new Promise((resolve, reject) => {
@@ -411,6 +415,43 @@ reset.onclick = () => {
 
 preview.onerror = () => { preview.hidden = true; main.classList.remove('has-preview') }
 
+function createTraceAppender(container) {
+  const turn = document.createElement('div')
+  turn.className = 'r-turn'
+  let text = '', block = null, raf = 0
+  const stickScroll = () => container.scrollHeight - container.scrollTop - container.clientHeight < 48
+  const flush = () => {
+    raf = 0
+    if (!block) return
+    const stick = stickScroll()
+    const cleaned = text.replace(/<think>\n?/g, '').replace(/<\/think>/g, '\n\n').replace(/<done\s*\/?>\s*$/, '')
+    block.replaceChildren(renderContent(cleaned))
+    if (stick) container.scrollTop = container.scrollHeight
+  }
+  return {
+    delta(chunk) {
+      if (!turn.isConnected) container.append(turn)
+      if (!block) { block = document.createElement('div'); turn.append(block) }
+      text += chunk
+      if (!raf) raf = requestAnimationFrame(flush)
+    },
+    result(ev) {
+      if (raf) { cancelAnimationFrame(raf); flush() }
+      if (!turn.isConnected) container.append(turn)
+      const stick = stickScroll()
+      const box = document.createElement('div')
+      box.className = 'r-out' + (ev.returncode ? ' fail' : '')
+      box.append(element('div', ev.returncode ? `Exit ${ev.returncode}` : 'Output'), element('pre', (ev.output || '').trimEnd() || '(no output)'))
+      turn.append(box)
+      text = ''
+      block = null
+      if (stick) container.scrollTop = container.scrollHeight
+    },
+    flush() { if (raf) { cancelAnimationFrame(raf); flush() } },
+    cancel() { if (raf) cancelAnimationFrame(raf); turn.remove() },
+  }
+}
+
 form.onsubmit = async event => {
   event.preventDefault()
   const content = input.value.trim()
@@ -441,18 +482,7 @@ form.onsubmit = async event => {
   messages.push(message)
   input.value = ''
 
-  const rTurn = document.createElement('div')
-  rTurn.className = 'r-turn'
-  let rText = '', rBlock = null, rRaf = 0
-  const scrollReasoning = stick => { if (stick) reasoningBody.scrollTop = reasoningBody.scrollHeight }
-  const flushReasoning = () => {
-    rRaf = 0
-    if (!rBlock) return
-    const stick = reasoningBody.scrollHeight - reasoningBody.scrollTop - reasoningBody.clientHeight < 48
-    const cleaned = rText.replace(/<think>\n?/g, '').replace(/<\/think>/g, '\n\n').replace(/<done\s*\/?>\s*$/, '')
-    rBlock.replaceChildren(renderContent(cleaned))
-    scrollReasoning(stick)
-  }
+  const trace = createTraceAppender(reasoningBody)
   reasoningStatus.textContent = 'Thinking…'
 
   refresh()
@@ -475,21 +505,9 @@ form.onsubmit = async event => {
         reply.textContent = ev.text
         reasoningStatus.textContent = ev.text
       } else if (ev.type === 'delta' && ev.text) {
-        if (!rTurn.isConnected) reasoningBody.append(rTurn)
-        if (!rBlock) { rBlock = document.createElement('div'); rTurn.append(rBlock) }
-        rText += ev.text
-        if (!rRaf) rRaf = requestAnimationFrame(flushReasoning)
+        trace.delta(ev.text)
       } else if (ev.type === 'result') {
-        if (rRaf) { cancelAnimationFrame(rRaf); flushReasoning() }
-        if (!rTurn.isConnected) reasoningBody.append(rTurn)
-        const stick = reasoningBody.scrollHeight - reasoningBody.scrollTop - reasoningBody.clientHeight < 48
-        const box = document.createElement('div')
-        box.className = 'r-out' + (ev.returncode ? ' fail' : '')
-        box.append(element('div', ev.returncode ? `Exit ${ev.returncode}` : 'Output'), element('pre', (ev.output || '').trimEnd() || '(no output)'))
-        rTurn.append(box)
-        rText = ''
-        rBlock = null
-        scrollReasoning(stick)
+        trace.result(ev)
       } else if (ev.type === 'usage') {
         if (typeof ev.tokens === 'number') usedTokens = ev.tokens
         if (ev.tokens_per_sec > 0) tokensPerSec = ev.tokens_per_sec
@@ -498,7 +516,7 @@ form.onsubmit = async event => {
     })
     if (id !== runId) return
     if (pending?.blob) blobUrls.push(pending.url)
-    if (rRaf) { cancelAnimationFrame(rRaf); flushReasoning() }
+    trace.flush()
     if (typeof data.tokens === 'number') usedTokens = data.tokens
     if (data.tokens_per_sec > 0) tokensPerSec = data.tokens_per_sec
     messages.push({ role: 'assistant', content: data.answer })
@@ -508,8 +526,7 @@ form.onsubmit = async event => {
     reply.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   } catch (err) {
     if (id !== runId) return
-    if (rRaf) cancelAnimationFrame(rRaf)
-    rTurn.remove()
+    trace.cancel()
     plot?.remove()
     user.remove()
     reply.remove()
@@ -528,6 +545,19 @@ form.onsubmit = async event => {
       input.focus({ preventScroll: true })
     }
   }
+}
+
+window.ECG = {
+  activeTab: 'chat',
+  $,
+  element,
+  streamRequest,
+  parseMuseXml,
+  plotEcg,
+  readFile,
+  setReasoning,
+  createTraceAppender,
+  focusChat: () => input.focus({ preventScroll: true }),
 }
 
 refresh()

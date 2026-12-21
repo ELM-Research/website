@@ -57,6 +57,13 @@ Use `--port` (`PORT`, default `8000`), `--agent-port` (`AGENT_PORT`, default `80
 and `--orah-port` (`ORAH_PORT`, default `8002`) to configure ports.
 Either model can run independently. Use de-identified research examples.
 
+### Interpret tab (GE Marquette 12SL)
+
+The second tab (**Interpret**) provides a deterministic GE Marquette 12SL workflow in two modes:
+
+- **Offline (Physician Review):** Pass `--responses /path/to/responses.jsonl` (and optional `--annotations /path/to/physician_annotations.jsonl`, default `<responses_dir>/physician_annotations.jsonl`) to `server.py`. Each case randomly displays either the GE software report or the unedited Eko agent report alongside the 12-lead ECG, lets the physician add/delete statements from the GE 12SL catalog, and saves the live annotation together with the software report, ground truth report, unedited agent report, and edit summary.
+- **Online (Live Eko 12SL):** Served by the same `agent.py` process on `/api/marquette` using Eko's `codeact_rules_only_runet` configuration (plotted 12-lead ECG image + GE 12SL rule tools with R-U-Net delineation). Accepts 12-lead GE MUSE XML only, outputs strictly the final GE 12SL diagnostic statements, and displays a live decision-path graph contrasting the agent's tool calls and overrides against the GE rule tools.
+
 For Orah, attach an ECG XML on the first turn only; follow-ups reuse it
 (start a new chat to change recordings). For Agent, you can attach an ECG XML
 or image on any turn.
