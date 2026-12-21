@@ -1,10 +1,9 @@
 (() => {
   const { $, element, streamRequest, parseMuseXml, plotEcg, readFile, setReasoning, createTraceAppender, focusChat } = window.ECG
-  const main = $('main')
 
   const tabChat = $('#tab-chat'), tabInterpret = $('#tab-interpret')
   const modeSwitch = $('#mode-switch'), modeOffline = $('#mode-offline'), modeOnline = $('#mode-online')
-  const chatBar = $('#chat-bar'), offlineBar = $('#offline-bar'), onlineBar = $('#online-bar')
+  const chatBar = $('#chat-bar'), onlineBar = $('#online-bar')
   const chatStage = $('#stage'), offlineStage = $('#offline-stage'), onlineStage = $('#online-stage')
   const reasoningDrawer = $('#reasoning'), decisionDrawer = $('#decision')
 
@@ -19,12 +18,12 @@
 
   // Online elements
   const onlineStats = $('#online-stats'), toggleDecision = $('#toggle-decision'), onlineReset = $('#online-reset')
-  const onlineTrace = $('#online-trace'), onlinePlot = $('#online-plot')
+  const onlinePlot = $('#online-plot')
   const onlineResult = $('#online-result'), onlineRunStatus = $('#online-run-status')
   const onlineCopy = $('#online-copy'), onlineStatements = $('#online-statements')
   const onlineDrop = $('#online-drop'), onlineFile = $('#online-file')
-  const onlineAttachment = $('#online-attachment'), onlineRemove = $('#online-remove')
-  const onlineAttach = $('#online-attach'), onlineHint = $('#online-hint')
+  const onlineTitle = $('#online-attachment h1'), onlineRemove = $('#online-remove')
+  const onlineAttach = $('#online-attach')
   const onlineRun = $('#online-run'), onlineError = $('#online-error')
 
   // Tools / Comparison drawer elements
@@ -73,18 +72,15 @@
     const isOnline = !isChat && interpretMode === 'online'
 
     window.ECG.activeTab = activeTab
-    main.classList.toggle('interpret', !isChat)
     tabChat.setAttribute('aria-selected', String(isChat))
     tabInterpret.setAttribute('aria-selected', String(!isChat))
     modeSwitch.hidden = isChat
     modeOffline.setAttribute('aria-pressed', String(isOffline))
     modeOnline.setAttribute('aria-pressed', String(isOnline))
     modeOffline.disabled = !offlineAvailable
-    modeOffline.title = offlineAvailable ? 'Review benchmark responses.jsonl' : 'Launch server.py with --responses to enable Offline mode'
+    modeOffline.title = offlineAvailable ? 'Review saved cases offline' : 'Launch server.py with --responses to enable case review'
 
     chatBar.hidden = !isChat
-    offlineBar.hidden = !isOffline
-    onlineBar.hidden = !isOnline
     chatStage.hidden = !isChat
     offlineStage.hidden = !isOffline
     onlineStage.hidden = !isOnline
@@ -430,19 +426,17 @@
 
   function refreshOnline() {
     const hasFile = !!onlineXml
-    const hasRun = onlineBusy || onlineFinalStatements.length > 0 || !onlineResult.hidden
-    onlineStage.classList.toggle('centered', !hasFile && !hasRun)
-    onlineTrace.hidden = hasFile || hasRun
+    const hasRun = !onlineResult.hidden
+    onlineTitle.textContent = onlineXml?.file.name || 'ECG interpretation'
+    onlineBar.hidden = !hasFile
     onlinePlot.hidden = !hasFile
-    if (hasFile && onlinePlot.src !== onlineXml.url) { onlinePlot.src = onlineXml.url; onlinePlot.alt = onlineXml.name }
-    onlineAttachment.hidden = !hasFile
-    $('#online-attachment span').textContent = onlineXml?.name || ''
+    onlineRemove.hidden = !hasFile || hasRun
     onlineAttach.hidden = hasFile
-    onlineHint.textContent = hasFile ? 'GE Marquette 12SL · R-U-Net + plotted ECG' : 'Attach or drop a 12-lead GE MUSE XML'
     onlineRun.disabled = !hasFile || onlineBusy
-    onlineRun.textContent = onlineBusy ? 'Running…' : 'Interpret'
-    onlineDrop.inert = onlineBusy
-    onlineReset.disabled = !hasFile && !hasRun
+    onlineRun.textContent = onlineBusy ? 'Running…' : hasRun ? 'Run again' : 'Interpret ECG'
+    onlineReset.hidden = !hasRun
+    toggleDecision.hidden = !hasRun
+    onlineStats.hidden = !onlineTokens
     onlineStats.textContent = `${onlineTokens.toLocaleString()} tokens${onlineTps ? ` · ${onlineTps.toFixed(1)} tok/s` : ''}`
   }
 
@@ -455,7 +449,8 @@
     }
     if (!selected.size) { onlineError.textContent = 'Choose a nonempty XML file.'; return }
     try {
-      onlineXml = { name: selected.name, file: selected, url: plotEcg(parseMuseXml(await selected.text())), data: null }
+      onlinePlot.src = plotEcg(parseMuseXml(await selected.text()))
+      onlineXml = { file: selected, data: null }
       onlineError.textContent = ''
       clearOnlineResults()
       refreshOnline()
@@ -490,6 +485,7 @@
   })
 
   function clearOnlineResults() {
+    setDecisionOpen(false)
     onlineFinalStatements = []
     onlineTokens = 0
     onlineTps = null
@@ -684,7 +680,8 @@
       onlineError.textContent = err.message
       onlineRunStatus.textContent = ''
       decisionStatus.textContent = ''
-      if (!onlineFinalStatements.length) onlineResult.hidden = true
+      onlineResult.hidden = true
+      setDecisionOpen(false)
     } finally {
       if (id === onlineRunId) { onlineController = null; onlineBusy = false; refreshOnline() }
     }

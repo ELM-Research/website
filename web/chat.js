@@ -51,8 +51,8 @@ function refresh() {
     button.setAttribute('aria-pressed', button.value === backend)
   }
   input.placeholder = messages.length ? 'Ask a follow-up…' : 'Ask about an ECG…'
-  resizeInput()
   main.classList.toggle('active', messages.length > 0)
+  resizeInput()
   main.classList.toggle('has-preview', showPreview)
   preview.hidden = !showPreview
   if (showPreview && preview.src !== attachment.url) {
@@ -60,6 +60,7 @@ function refresh() {
     preview.alt = attachment.name
   }
   const speedText = tokensPerSec ? ` · ${tokensPerSec.toFixed(1)} tok/s` : ''
+  stats.hidden = !usedTokens
   stats.textContent = `${usedTokens.toLocaleString()} tokens${speedText}`
   reset.disabled = !messages.length && !attachment && !busy
   form.inert = busy
@@ -193,7 +194,8 @@ function parseMuseXml(text) {
   const rhythm = [...doc.querySelectorAll('RestingECG > Waveform')]
     .find(w => w.querySelector('WaveformType')?.textContent.trim() === 'Rhythm')
   const rate = Number(rhythm?.querySelector('SampleBase')?.textContent)
-  if (!rhythm || !(rate > 0)) throw new Error('Could not read ECG XML.')
+  const exponent = Number(rhythm?.querySelector('SampleExponent')?.textContent || 0)
+  if (!Number.isFinite(rate) || rate <= 0 || exponent !== 0) throw new Error('Could not read ECG sample rate.')
   const defaultUnits = (rhythm.querySelector(':scope > LeadAmplitudeUnits')?.textContent || '').trim()
   const leads = {}
   for (const el of rhythm.querySelectorAll('LeadData')) {
@@ -201,7 +203,8 @@ function parseMuseXml(text) {
     if (!id) continue
     const unitKey = ((el.querySelector('LeadAmplitudeUnits')?.textContent || '').trim() || defaultUnits || 'microvolts')
       .toLowerCase().replace(/[µμ]/g, 'u')
-    const scale = Number(el.querySelector('LeadAmplitudeUnitsPerBit')?.textContent) * (UNIT_TO_MV[unitKey] ?? 1e-3)
+    const scale = Number(el.querySelector('LeadAmplitudeUnitsPerBit')?.textContent) * UNIT_TO_MV[unitKey]
+    if (!Number.isFinite(scale) || scale <= 0) throw new Error(`Invalid calibration for lead ${id}.`)
     const raw = atob((el.querySelector('WaveFormData')?.textContent || '').replace(/\s+/g, ''))
     const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
     const view = new DataView(bytes.buffer)
@@ -216,69 +219,54 @@ function parseMuseXml(text) {
   return { rate, leads: LEADS.map(k => leads[k]) }
 }
 
+// Display only. The model requests carry the original file, never this SVG.
 function plotEcg({ rate, leads }) {
-  const px = 3, rows = 6, cols = 2, leftMm = 4, heightMm = 48
-  const duration = leads[0].length / rate
-  const widthMm = Math.max(1, Math.ceil(duration * 25))
-  const panelW = (leftMm + widthMm + 2) * px
-  const panelH = heightMm * px
-  const canvas = document.createElement('canvas')
-  canvas.width = cols * panelW
-  canvas.height = rows * panelH
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  const count = leads[0].length
+  if (!count || leads.some(lead => lead.length !== count)) throw new Error('Inconsistent ECG lead lengths.')
+  const speed = 25, gain = 10 // One SVG unit is one millimetre on the grid.
+  const samples = Math.min(count, 10 * rate)
+  let traces = '', height = 5
 
-  for (let i = 0; i < LEADS.length; i++) {
-    const ox = Math.floor(i / rows) * panelW
-    const oy = (i % rows) * panelH
-    const left = ox + leftMm * px
-    const right = left + widthMm * px
-    const mid = oy + panelH / 2
-
-    for (const [major, color, width] of [[false, '#f9e6e6', 1], [true, '#e7a5a5', 1.5]]) {
-      ctx.beginPath()
-      ctx.strokeStyle = color
-      ctx.lineWidth = width
-      for (let mm = 0; mm <= widthMm; mm++) {
-        if ((mm % 5 === 0) !== major) continue
-        ctx.moveTo(left + mm * px + 0.5, oy)
-        ctx.lineTo(left + mm * px + 0.5, oy + panelH)
+  // Four successive time windows above a continuous, time-aligned lead II.
+  for (const row of [[0, 3, 6, 9], [1, 4, 7, 10], [2, 5, 8, 11], [1]]) {
+    const windowSize = samples / row.length
+    let path = 'M1 0h2v-10h5v10h1' // 1 mV, 200 ms
+    let labels = '', above = 15, below = 15
+    for (const [col, lead] of row.entries()) {
+      const left = 10 + speed * col * windowSize / rate
+      if (col) path += `M${left} -3v6`
+      labels += `<text x="${left + 1}" y="-11">${LEADS[lead]}</text>`
+      let move = true
+      for (let i = Math.ceil(col * windowSize); i < (col + 1) * windowSize; i++) {
+        const mm = gain * leads[lead][i]
+        if (!Number.isFinite(mm)) { move = true; continue }
+        above = Math.max(above, mm + 1)
+        below = Math.max(below, 1 - mm)
+        path += `${move ? 'M' : 'L'}${(10 + speed * i / rate).toFixed(3)} ${(-mm).toFixed(3)}`
+        move = false
       }
-      for (let mm = 0; mm < heightMm; mm++) {
-        const y = oy + mm * px
-        if ((Math.abs(y - mid) % (5 * px) === 0) !== major) continue
-        ctx.moveTo(left, y + 0.5)
-        ctx.lineTo(right, y + 0.5)
-      }
-      ctx.stroke()
     }
-
-    const sig = leads[i]
-    const sorted = Float32Array.from(sig).sort()
-    const offset = sorted[sorted.length >> 1]
-    const stepX = sig.length > 1 ? (duration * 25 * px) / (sig.length - 1) : 0
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(left, oy, right - left, panelH)
-    ctx.clip()
-    ctx.beginPath()
-    ctx.strokeStyle = '#141414'
-    ctx.lineWidth = 2
-    sig.forEach((v, s) => {
-      const x = left + s * stepX, y = mid - 10 * px * (v - offset)
-      s ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
-    })
-    ctx.stroke()
-    ctx.restore()
-
-    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif'
-    ctx.fillStyle = 'rgba(255,255,255,0.82)'
-    ctx.fillRect(left + 4, oy + 5, ctx.measureText(LEADS[i]).width + 8, 26)
-    ctx.fillStyle = '#141414'
-    ctx.fillText(LEADS[i], left + 8, oy + 26)
+    // Give tall deflections more paper without changing gain or clipping peaks.
+    const baseline = height + 5 * Math.ceil(above / 5)
+    height = baseline + 5 * Math.ceil(below / 5)
+    traces += `<g transform="translate(0 ${baseline})" font-size="3.7" font-weight="bold">${labels}
+      <path d="${path}" fill="none" stroke="#171717" stroke-width=".28" stroke-linejoin="round"/></g>`
   }
-  return canvas.toDataURL('image/png')
+  height += 5
+  const span = samples < count ? 'First 10 s' : `${+(samples / rate).toFixed(3)} s`
+  const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="265mm" height="${height + 8}mm" viewBox="0 0 265 ${height + 8}" font-family="Arial, sans-serif">
+    <pattern id="paper" patternUnits="userSpaceOnUse" width="5" height="5">
+      <path stroke="#f6d8d8" stroke-width=".12" d="M1 0v5M2 0v5M3 0v5M4 0v5M0 1h5M0 2h5M0 3h5M0 4h5"/>
+      <rect width="5" height="5" fill="none" stroke="#e7a4a4" stroke-width=".19"/>
+    </pattern>
+    <rect width="100%" height="100%" fill="white"/>
+    <rect width="265" height="${height}" fill="url(#paper)"/>
+    ${traces}
+    <g font-size="3.3" transform="translate(0 ${height + 5.5})">
+      <text x="3">${speed} mm/s  ${gain} mm/mV</text>
+      <text x="262" text-anchor="end">${rate} Hz  ${span}</text>
+    </g></svg>`
+  return 'data:image/svg+xml,' + encodeURIComponent(sheet)
 }
 
 function clearAttachment() {
@@ -419,6 +407,16 @@ reset.onclick = () => {
 
 preview.onerror = () => { preview.hidden = true; main.classList.remove('has-preview') }
 
+const enlarged = $('#enlarged')
+main.addEventListener('click', event => {
+  const image = event.target.closest('.plot')?.querySelector('img')
+  if (!image) return
+  enlarged.querySelector('img').src = image.src
+  enlarged.showModal()
+  enlarged.scrollTo(0, 0)
+})
+enlarged.onclick = () => enlarged.close()
+
 function createTraceAppender(container) {
   const turn = document.createElement('div')
   turn.className = 'r-turn'
@@ -469,11 +467,12 @@ form.onsubmit = async event => {
   attachment = null
   let plot = null
   if (pending) {
-    plot = document.createElement('img')
-    plot.className = 'plot'
-    plot.src = pending.url
-    plot.alt = pending.name
-    plot.onerror = () => plot.remove()
+    plot = preview.parentElement.cloneNode(false)
+    const image = new Image()
+    image.src = pending.url
+    image.alt = pending.name
+    image.onerror = () => plot.remove()
+    plot.append(image)
     thread.append(plot)
   }
   const user = element('div', content)
