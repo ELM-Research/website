@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ECG Chat</title>
+  <title>Autonomous ECG Interpretation System</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <script src="/chat.js" defer></script>
@@ -16,7 +16,7 @@
       <div id="nav">
         <span class="wordmark">
           <svg viewBox="0 0 40 28" aria-hidden="true"><path d="M1 17h7l3-5 4 9 4-19 4 24 4-12 3 3h9"/></svg>
-          ECG
+          <span><span>Autonomous </span>ECG<span> Interpretation System</span></span>
         </span>
         <div class="tabs" role="tablist" aria-label="Interface">
           <button id="tab-chat" type="button" role="tab" aria-selected="true">Chat</button>
@@ -24,8 +24,8 @@
         </div>
       </div>
       <div id="mode-switch" class="seg" role="group" aria-label="Interpretation mode" hidden>
-        <button id="mode-online" type="button" aria-pressed="true" title="Online interpretation with Eko">Live ECG</button>
-        <button id="mode-offline" type="button" aria-pressed="false">Case review</button>
+        <button id="mode-online" type="button" aria-pressed="true">Online</button>
+        <button id="mode-offline" type="button" aria-pressed="false">Annotation</button>
       </div>
 
       <div id="chat-bar" class="bar-right">
@@ -88,18 +88,15 @@
       </form>
     </div>
 
-    <section id="offline-stage" class="interpret-stage" aria-label="Offline ECG review" hidden>
+    <section id="offline-stage" class="interpret-stage" aria-label="ECG annotation" hidden>
       <div id="offline-empty" class="empty-note" hidden></div>
       <div id="offline-work" hidden>
         <header class="case-meta">
-          <h1 id="offline-case-id"></h1>
+          <span id="offline-progress"></span>
           <span id="offline-saved-badge" class="badge" hidden>Verified</span>
           <div id="offline-bar" class="bar-right">
-            <span id="offline-progress"></span>
-            <div class="actions">
-              <button id="offline-prev" type="button" class="pill" disabled>‹ Prev</button>
-              <button id="offline-next" type="button" class="pill" disabled>Next ›</button>
-            </div>
+            <button id="offline-prev" type="button" class="pill" disabled>‹ Prev</button>
+            <button id="offline-next" type="button" class="pill" disabled>Next ›</button>
           </div>
         </header>
         <button class="plot" type="button" title="Enlarge" aria-haspopup="dialog"><img id="offline-plot" alt="12-lead ECG" hidden></button>
@@ -122,21 +119,14 @@
       </div>
     </section>
 
-    <section id="online-stage" class="interpret-stage" aria-label="Online GE Marquette 12SL" hidden>
+    <section id="online-stage" class="interpret-stage" aria-label="Online ECG interpretation" hidden>
       <div id="online-drop">
         <header class="case-meta">
-          <div class="record">
-            <div id="online-attachment">
-              <h1>ECG interpretation</h1>
-              <button id="online-remove" type="button" aria-label="Remove file" title="Remove file" hidden>
-                <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
-              </button>
-            </div>
-            <span>Eko · GE Marquette 12SL</span>
-          </div>
+          <h1>Agentic ECG interpretation</h1>
           <div id="online-bar" class="bar-right">
             <span id="online-stats">0 tokens</span>
             <div class="actions">
+              <button id="online-remove" type="button" class="pill">Remove file</button>
               <button id="toggle-decision" type="button" class="pill" aria-pressed="false" title="Show tools and comparison">
                 <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
                 <span>Tools</span>
@@ -151,8 +141,7 @@
         </header>
         <input id="online-file" type="file" accept=".xml" hidden>
         <button id="online-attach" type="button">
-          <strong>Drop a 12-lead ECG here</strong>
-          <span>GE MUSE XML</span>
+          <span>(ONLY XML FORMAT ALLOWED)</span>
           <span class="primary-btn">
             <svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
             Choose file

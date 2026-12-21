@@ -14,6 +14,7 @@ import re
 import struct
 import threading
 from urllib.parse import unquote
+from uuid import uuid4
 from xml.etree import ElementTree
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -621,7 +622,7 @@ class OfflineStore:
             else self.responses_path.parent / "physician_annotations.jsonl"
         )
         self.lock = threading.Lock()
-        self.cases, self.by_id, self.saved = [], {}, {}
+        self.cases, self.saved = {}, {}
         self.filtered = {}
         self._load(seed)
 
@@ -703,8 +704,8 @@ class OfflineStore:
                 "software_statements": sw,
                 "agent_statements": agent,
             }
-            self.cases.append(case)
-            self.by_id[cid] = case
+            # Keep the original case ID and dataset in the local annotation file only.
+            self.cases[uuid4().hex] = case
             if existing and isinstance(existing.get("physician_live_statements"), list):
                 self.saved[cid] = existing
 
@@ -718,19 +719,18 @@ class OfflineStore:
     def list_cases(self):
         with self.lock:
             return {
-                "cases": [{"case_id": c["case_id"], "dataset": c["dataset"], "saved": c["case_id"] in self.saved} for c in self.cases],
+                "cases": [{"case_id": key, "saved": c["case_id"] in self.saved} for key, c in self.cases.items()],
                 "statements": self.catalog,
                 "saved_count": len(self.saved),
             }
 
     def get_case(self, case_id):
         with self.lock:
-            if not (c := self.by_id.get(case_id)):
+            if not (c := self.cases.get(case_id)):
                 return None
-            rec = self.saved.get(case_id)
+            rec = self.saved.get(c["case_id"])
             return {
-                "case_id": c["case_id"],
-                "dataset": c["dataset"],
+                "case_id": case_id,
                 "initial_statements": list(c["initial_statements"]),
                 "live_statements": list(rec["physician_live_statements"]) if rec else None,
                 "saved": rec is not None,
@@ -738,7 +738,7 @@ class OfflineStore:
 
     def get_ecg(self, case_id):
         with self.lock:
-            c = self.by_id.get(case_id)
+            c = self.cases.get(case_id)
         if not c:
             return None
         wave_path, rate, data = _load_case_ecg(c, self.responses_path.parent)
@@ -754,7 +754,7 @@ class OfflineStore:
             raise ValueError("Include at least one statement before saving.")
 
         with self.lock:
-            if not (c := self.by_id.get(case_id)):
+            if not (c := self.cases.get(case_id)):
                 raise KeyError(case_id)
             record = {
                 "case_id": c["case_id"],
@@ -775,7 +775,7 @@ class OfflineStore:
                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
                 f.flush()
                 os.fsync(f.fileno())
-            self.saved[case_id] = record
+            self.saved[c["case_id"]] = record
             return {"ok": True, "case_id": case_id, "saved_count": len(self.saved)}
 
 
@@ -843,8 +843,9 @@ class Handler(BaseHTTPRequestHandler):
             if tail.endswith("/ecg"):
                 try:
                     res = OFFLINE.get_ecg(unquote(tail.removesuffix("/ecg")))
-                except (FileNotFoundError, ValueError) as err:
-                    return self.error(404, str(err))
+                except (OSError, ValueError) as err:
+                    self.log_error("ECG load failed: %s", err)
+                    return self.error(404, "Could not load this ECG.")
                 return self.reply(200, res[1], "application/octet-stream", {"X-Sample-Rate": res[0]}) if res else self.error(404, "Unknown case.")
             case = OFFLINE.get_case(unquote(tail))
             return self.reply_json(200, case) if case else self.error(404, "Unknown case.")
@@ -871,6 +872,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_json(200, OFFLINE.save_annotation(case_id, json.loads(self.rfile.read(size)).get("statements")))
             except KeyError:
                 return self.error(404, "Unknown case.")
+            except OSError as err:
+                self.log_error("Annotation save failed: %s", err)
+                return self.error(500, "Could not save the annotation locally.")
             except ValueError as err:
                 return self.error(400, str(err))
         if route.endswith("/reset") and route.removesuffix("/reset") in MODELS:

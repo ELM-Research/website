@@ -10,7 +10,7 @@
   // Offline elements
   const offlineProgress = $('#offline-progress'), offlinePrev = $('#offline-prev'), offlineNext = $('#offline-next')
   const offlineEmpty = $('#offline-empty'), offlineWork = $('#offline-work')
-  const offlineCaseId = $('#offline-case-id'), offlineSavedBadge = $('#offline-saved-badge')
+  const offlineSavedBadge = $('#offline-saved-badge')
   const offlinePlot = $('#offline-plot'), offlineList = $('#offline-list')
   const offlineModified = $('#offline-modified'), offlineUndo = $('#offline-undo')
   const stmtSearch = $('#stmt-search'), stmtDropdown = $('#stmt-dropdown')
@@ -22,8 +22,7 @@
   const onlineResult = $('#online-result'), onlineRunStatus = $('#online-run-status')
   const onlineCopy = $('#online-copy'), onlineStatements = $('#online-statements')
   const onlineDrop = $('#online-drop'), onlineFile = $('#online-file')
-  const onlineTitle = $('#online-attachment h1'), onlineRemove = $('#online-remove')
-  const onlineAttach = $('#online-attach')
+  const onlineAttach = $('#online-attach'), onlineRemove = $('#online-remove')
   const onlineRun = $('#online-run'), onlineError = $('#online-error')
 
   // Tools / Comparison drawer elements
@@ -78,7 +77,7 @@
     modeOffline.setAttribute('aria-pressed', String(isOffline))
     modeOnline.setAttribute('aria-pressed', String(isOnline))
     modeOffline.disabled = !offlineAvailable
-    modeOffline.title = offlineAvailable ? 'Review saved cases offline' : 'Launch server.py with --responses to enable case review'
+    modeOffline.title = offlineAvailable ? '' : 'Launch server.py with --responses to enable annotation'
 
     chatBar.hidden = !isChat
     chatStage.hidden = !isChat
@@ -328,7 +327,7 @@
 
   function updateOfflineNav() {
     const total = offlineCases.length
-    offlineProgress.textContent = total ? `Case ${offlineIndex + 1} / ${total} · ${offlineSavedCount} saved` : ''
+    offlineProgress.textContent = `${offlineIndex + 1} / ${total} · ${offlineSavedCount} saved`
     offlinePrev.disabled = offlineIndex <= 0 || offlineSaving
     offlineNext.disabled = offlineIndex >= total - 1 || offlineSaving
   }
@@ -342,7 +341,6 @@
     offlineMsg.className = ''
     offlineEmpty.hidden = true
     offlineWork.hidden = false
-    offlineCaseId.textContent = `Case ${meta.case_id}${meta.dataset ? ' · ' + meta.dataset.toUpperCase() : ''}`
     offlineSavedBadge.hidden = !meta.saved
     offlinePlot.hidden = true
     offlinePlot.removeAttribute('src')
@@ -388,6 +386,7 @@
     if (!currentCase || offlineSaving || !currentStatements.length) return
     offlineSaving = true
     offlineSave.disabled = true
+    updateOfflineNav()
     offlineMsg.className = ''
     offlineMsg.textContent = 'Saving…'
     try {
@@ -401,8 +400,7 @@
       offlineCases[offlineIndex].saved = true
       offlineSavedCount = data.saved_count
       offlineSavedBadge.hidden = false
-      offlineMsg.textContent = 'Saved'
-      updateOfflineNav()
+      offlineMsg.textContent = 'Saved locally'
 
       const nextUnsaved = offlineCases.findIndex((c, i) => i > offlineIndex && !c.saved)
       const target = nextUnsaved >= 0 ? nextUnsaved : offlineCases.findIndex(c => !c.saved)
@@ -410,7 +408,7 @@
         const expected = offlineLoadSeq
         setTimeout(() => { if (offlineLoadSeq === expected) loadOfflineCase(target) }, 350)
       } else if (offlineSavedCount === offlineCases.length) {
-        offlineMsg.textContent = 'Saved · All cases verified'
+        offlineMsg.textContent = 'Saved locally · All cases verified'
       }
     } catch (err) {
       offlineMsg.className = 'err-msg'
@@ -427,7 +425,6 @@
   function refreshOnline() {
     const hasFile = !!onlineXml
     const hasRun = !onlineResult.hidden
-    onlineTitle.textContent = onlineXml?.file.name || 'ECG interpretation'
     onlineBar.hidden = !hasFile
     onlinePlot.hidden = !hasFile
     onlineRemove.hidden = !hasFile || hasRun

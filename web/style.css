@@ -47,7 +47,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #topbar, #nav, .tabs, .bar-right, #actions, .actions { display: flex; align-items: center; gap: 8px }
 #topbar { justify-content: space-between; min-height: 70px; border-bottom: 1px solid var(--line); flex-wrap: wrap }
 #nav { gap: 36px; align-self: stretch }
-.wordmark { display: flex; align-items: center; gap: 8px; font: bold 25px var(--serif); letter-spacing: -.06em }
+.wordmark { display: flex; align-items: center; gap: 8px; font: bold 21px var(--serif); letter-spacing: -.035em }
 .wordmark svg { width: 37px; height: 27px; color: var(--accent); stroke-width: 2.2 }
 .tabs { align-self: stretch; gap: 24px }
 .tabs button { color: var(--muted); padding: 0 2px; height: 100%; border-radius: 0; font-size: 15px; font-weight: 500 }
@@ -163,9 +163,9 @@ small { font-size: 13px; color: #777; display: block }
   margin-bottom: 12px;
   font-size: 14px;
 }
-#attachment span, #online-attachment h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-#attachment button, #online-attachment button { width: 25px; height: 25px; margin-left: 8px }
-#attachment svg, #online-attachment svg { width: 16px }
+#attachment span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#attachment button { width: 25px; height: 25px; margin-left: 8px }
+#attachment svg { width: 16px }
 #error, .err { font-size: 14px; color: #ba2929; margin: 8px 7px 0 }
 #error:empty, .err:empty, #thread:empty, main.active #trace, main.has-preview #trace { display: none }
 #thread { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 18px 6px 8px; overflow-wrap: anywhere; white-space: pre-wrap }
@@ -186,10 +186,7 @@ small { font-size: 13px; color: #777; display: block }
 #offline-work, #online-drop { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px }
 .case-meta { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 h1 { font: 30px/1.2 var(--serif); letter-spacing: -.025em; margin: 0; overflow-wrap: anywhere }
-.record { min-width: 0; color: var(--muted); font-size: 14px }
-.record h1 { color: var(--ink); margin-bottom: 3px }
-#online-attachment { display: flex; align-items: center }
-#online-drop .plot { justify-self: center; max-width: max(840px, (100dvh - 192px) * 265 / 138) }
+#online-drop .plot { justify-self: center; max-width: max(840px, (100dvh - 175px) * 265 / 138) }
 #online-error { grid-column: 1 / -1; margin: 0 }
 #online-attach {
   position: relative;
@@ -202,7 +199,6 @@ h1 { font: 30px/1.2 var(--serif); letter-spacing: -.025em; margin: 0; overflow-w
   font-size: 14px;
 }
 #online-attach::before { mask-image: radial-gradient(ellipse, transparent 18%, #0009 80%); pointer-events: none }
-#online-attach strong { font: 25px var(--serif); color: var(--ink); letter-spacing: -.02em }
 #online-attach .primary-btn { margin-top: 12px; display: flex; align-items: center; gap: 8px; border-radius: 6px }
 #offline-bar .pill { border: 1px solid var(--line); padding: 6px 14px }
 .empty-note { color: var(--muted); font-size: 14px; text-align: center; padding: 36px 16px }
@@ -320,6 +316,9 @@ h1 { font: 30px/1.2 var(--serif); letter-spacing: -.025em; margin: 0; overflow-w
 @media (max-width: 820px) {
   .drawer { position: fixed; inset: 0 0 0 auto; width: min(400px, 92vw); z-index: 12; box-shadow: -8px 0 30px #0002 }
 }
+@container (max-width: 1040px) {
+  .wordmark span span { display: none }
+}
 @container (max-width: 700px) {
   .bar-right { gap: 6px; flex-wrap: wrap }
   #nav { gap: 22px }
@@ -336,7 +335,7 @@ h1 { font: 30px/1.2 var(--serif); letter-spacing: -.025em; margin: 0; overflow-w
   #mode-switch button { flex: 1 }
   #nav { min-height: 56px; gap: 15px }
   .tabs { gap: 12px }
-  .wordmark { font-size: 21px; gap: 4px }
+  .wordmark { gap: 4px }
   .wordmark svg { width: 28px }
   #stats { display: none }
   #actions, .actions { gap: 2px }
@@ -347,8 +346,7 @@ h1 { font: 30px/1.2 var(--serif); letter-spacing: -.025em; margin: 0; overflow-w
   main.active #stage { padding-bottom: 12px }
   .interpret-stage { padding-top: 16px }
   .case-meta .bar-right { justify-content: space-between }
-  #offline-bar, #online-bar:has(#online-reset:not([hidden])) { width: 100% }
+  #online-bar:has(#online-reset:not([hidden])) { width: 100% }
   .case-meta .actions { margin-left: auto }
   .case-meta .actions button { font-size: 13px; padding: 8px }
-  #online-attach strong { font-size: 22px }
 }
