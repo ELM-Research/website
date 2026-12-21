@@ -37,6 +37,7 @@ when something cannot be determined from the available data."""
 
 MAX_STEPS = 20
 AGENT_TOOLS = ("delineation", "classification")
+CHAT_MAX_TOKENS = 8192
 MARQUETTE_MAX_TOKENS = 8192
 MARQUETTE_FN_META = {
     "check_rhythm_12sl": ("rhythm", "ge_rule", "Rhythm"),
@@ -220,8 +221,8 @@ class _TrackedChat(ChatCompletions):
             "model": self.model,
             "messages": [{"role": "system", "content": system}, *map(chat_message, messages)],
             "max_tokens": self.max_tokens,
-            "temperature": 0.0,
-            "top_p": 1.0,
+            "temperature": 0.6,
+            "top_p": 0.95,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -509,7 +510,7 @@ def main():
             emit_ref = [None]
 
             def new_conversation():
-                backend = _TrackedChat(endpoint, args.model, api_key, 4096, stats, emit_ref=emit_ref)
+                backend = _TrackedChat(endpoint, args.model, api_key, CHAT_MAX_TOKENS, stats, emit_ref=emit_ref)
                 for role, parts in seeded:
                     if role == "user":
                         backend.messages.append(eko.user_message((eko.Input(eko.TERMINAL, parts),)))
