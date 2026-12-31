@@ -1,4 +1,4 @@
-"""Local HTTP and GE MUSE XML support shared by the Eko and Orah adapters."""
+"""Local HTTP and GE MUSE XML support for the Eko adapter."""
 
 import base64
 import json
@@ -14,7 +14,7 @@ import numpy as np
 
 # PTB-XL / standard 12-lead order.
 LEADS = ("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6")
-DEFAULT_PORTS = {"agent": 8001, "orah": 8002}
+DEFAULT_PORTS = {"agent": 8001}
 _LEAD_ALIASES = {lead.upper(): lead for lead in LEADS}
 _REQUIRED_LEADS = frozenset({"I", "II", *LEADS[6:]})
 _UNIT_TO_MV = {
@@ -28,19 +28,6 @@ def _resample(signal, rate, target_rate):
     if rate == target_rate:
         return signal
     num_samples = signal.shape[1]
-    if target_rate == 250:
-        # Match TorchTitan's Orah reasoning adapter (cubic interpolation with endpoints).
-        from scipy.interpolate import interp1d
-
-        duration = num_samples / rate
-        target_samples = max(1, round(num_samples * target_rate / rate))
-        source = np.linspace(0, duration, num_samples, endpoint=True)
-        target = np.linspace(0, duration, target_samples, endpoint=True)
-        return interp1d(
-            source, signal, kind="cubic", axis=1,
-            bounds_error=False, fill_value="extrapolate",
-        )(target)
-
     divisor = gcd(target_rate, rate)
     up, down = target_rate // divisor, rate // divisor
     if max(up, down) <= 100:
@@ -60,8 +47,8 @@ def _resample(signal, rate, target_rate):
     )(target)
 
 
-def read_ecg(xml, target_rate, *, target_length=None):
-    if target_rate not in (250, 500):
+def read_ecg(xml, target_rate=500, *, target_length=None):
+    if target_rate <= 0:
         raise ValueError("Unsupported target sampling rate.")
     if target_length is not None and target_length < 1:
         raise ValueError("target_length must be positive.")

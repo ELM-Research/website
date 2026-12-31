@@ -1,11 +1,10 @@
 const $ = selector => document.querySelector(selector)
 const main = $('main')
-const form = $('form')
+const form = $('#stage form')
 const input = $('textarea')
 const file = $('#file')
 const thread = $('#thread')
 const preview = $('#preview')
-const model = $('#model')
 const error = $('#error')
 const stats = $('#stats')
 const reset = $('#reset')
@@ -13,6 +12,14 @@ const toggleReasoning = $('#toggle-reasoning')
 const reasoning = $('#reasoning')
 const reasoningBody = $('#reasoning-body')
 const reasoningStatus = $('#reasoning-status')
+const serverBtn = $('#server-btn')
+const serverLabel = $('#server-label')
+const serverDialog = $('#server-dialog')
+const serverUrlInput = $('#server-url')
+const serverTokenInput = $('#server-token')
+const serverStatus = $('#server-status')
+const serverSave = $('#server-save')
+const serverClear = $('#server-clear')
 
 const messages = []
 const blobUrls = []
@@ -23,8 +30,10 @@ const IMAGE_EXTENSIONS = new Set([
   '.tif', '.tiff', '.avif', '.heic', '.heif', '.ppm', '.pgm',
   '.pbm', '.pnm', '.tga', '.ico', '.jp2', '.j2k', '.qoi',
 ])
+const STORAGE_URL = 'ecg_api_base'
+const STORAGE_TOKEN = 'ecg_api_token'
+const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol === 'file:'
 
-let backend = 'agent'
 let attachment = null
 let busy = false
 let usedTokens = 0
@@ -32,24 +41,170 @@ let tokensPerSec = null
 let runId = 0
 let controller = null
 
+function normalizeBase(raw) {
+  let clean = (raw || '').trim().replace(/\/+$/, '')
+  if (clean && !/^https?:\/\//i.test(clean)) clean = 'https://' + clean
+  return clean
+}
+
+function loadServerSettings() {
+  const params = new URLSearchParams(location.search)
+  let mutated = false
+  if (params.has('api')) {
+    const val = normalizeBase(params.get('api'))
+    if (val) localStorage.setItem(STORAGE_URL, val)
+    else localStorage.removeItem(STORAGE_URL)
+    params.delete('api')
+    mutated = true
+  }
+  if (params.has('token')) {
+    const tok = (params.get('token') || '').trim()
+    if (tok) localStorage.setItem(STORAGE_TOKEN, tok)
+    else localStorage.removeItem(STORAGE_TOKEN)
+    params.delete('token')
+    mutated = true
+  }
+  if (mutated) {
+    const qs = params.toString()
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash)
+  }
+  return {
+    base: normalizeBase(localStorage.getItem(STORAGE_URL) || window.ECG_CONFIG?.apiBase || ''),
+    token: (localStorage.getItem(STORAGE_TOKEN) || '').trim(),
+  }
+}
+
+let serverCfg = loadServerSettings()
+
+function setServerBadge(state, text) {
+  serverBtn.hidden = IS_LOCAL && !serverCfg.base
+  serverBtn.dataset.state = state
+  serverLabel.textContent = text
+}
+
+function openServerDialog(note = '', cls = '') {
+  serverUrlInput.value = serverCfg.base
+  serverTokenInput.value = serverCfg.token
+  serverStatus.textContent = note
+  serverStatus.className = 'dlg-status' + (cls ? ' ' + cls : '')
+  if (!serverDialog.open) serverDialog.showModal()
+  serverUrlInput.focus()
+}
+
+async function apiFetch(path, options = {}) {
+  if (!IS_LOCAL && !serverCfg.base) {
+    openServerDialog('Enter your backend tunnel URL to connect.', 'warn')
+    throw new Error('No backend server configured. Click "Connect server" in the top bar.')
+  }
+  const headers = { ...(options.headers || {}) }
+  if (serverCfg.token) headers.Authorization = `Bearer ${serverCfg.token}`
+  try {
+    return await fetch(serverCfg.base + path, { ...options, headers })
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
+    throw new Error(
+      serverCfg.base
+        ? `Couldn’t reach ${serverCfg.base}. Check that server.py and your tunnel are running.`
+        : 'Couldn’t reach the local server.'
+    )
+  }
+}
+
+async function probeServer() {
+  if (!IS_LOCAL && !serverCfg.base) {
+    setServerBadge('unset', 'Connect server')
+    window.ECG?.onConfig?.({ offline: false })
+    return { ok: false, unset: true }
+  }
+  setServerBadge('checking', 'Checking…')
+  try {
+    const res = await apiFetch('/api/config')
+    if (res.status === 401) {
+      setServerBadge('err', 'Auth error')
+      window.ECG?.onConfig?.({ offline: false })
+      return { ok: false, error: 'Unauthorized. Check your access token.' }
+    }
+    if (!res.ok) {
+      setServerBadge('err', 'Server error')
+      window.ECG?.onConfig?.({ offline: false })
+      return { ok: false, error: `Server returned HTTP ${res.status}.` }
+    }
+    const cfg = await res.json()
+    window.ECG?.onConfig?.(cfg)
+    try {
+      const agentRes = await apiFetch('/api/agent')
+      if (agentRes.status === 503) {
+        setServerBadge('warn', 'Agent offline')
+        return { ok: true, agentOk: false, cfg, warning: 'Connected to server.py, but Eko agent (:8001) is not running yet.' }
+      }
+    } catch {}
+    setServerBadge('ok', 'Connected')
+    return { ok: true, agentOk: true, cfg }
+  } catch (err) {
+    setServerBadge('err', 'Offline')
+    window.ECG?.onConfig?.({ offline: false })
+    return { ok: false, error: err.message || 'Could not reach backend server.' }
+  }
+}
+
+serverBtn.onclick = () => openServerDialog()
+$('#server-close').onclick = () => serverDialog.close()
+serverDialog.onclick = event => { if (event.target === serverDialog) serverDialog.close() }
+serverClear.onclick = () => {
+  localStorage.removeItem(STORAGE_URL)
+  localStorage.removeItem(STORAGE_TOKEN)
+  serverCfg = { base: normalizeBase(window.ECG_CONFIG?.apiBase || ''), token: '' }
+  serverUrlInput.value = serverCfg.base
+  serverTokenInput.value = ''
+  serverStatus.textContent = 'Cleared saved server settings.'
+  serverStatus.className = 'dlg-status'
+  probeServer()
+}
+
+async function saveServerSettings() {
+  const base = normalizeBase(serverUrlInput.value)
+  const token = serverTokenInput.value.trim()
+  if (base) localStorage.setItem(STORAGE_URL, base)
+  else localStorage.removeItem(STORAGE_URL)
+  if (token) localStorage.setItem(STORAGE_TOKEN, token)
+  else localStorage.removeItem(STORAGE_TOKEN)
+  serverCfg = { base: base || normalizeBase(window.ECG_CONFIG?.apiBase || ''), token }
+  serverSave.disabled = true
+  serverStatus.textContent = 'Connecting…'
+  serverStatus.className = 'dlg-status'
+  const result = await probeServer()
+  serverSave.disabled = false
+  if (result.ok && result.agentOk) {
+    serverStatus.textContent = 'Connected to server.py and Eko agent.'
+    serverStatus.className = 'dlg-status ok'
+    setTimeout(() => { if (serverDialog.open) serverDialog.close() }, 450)
+  } else if (result.ok) {
+    serverStatus.textContent = result.warning
+    serverStatus.className = 'dlg-status warn'
+  } else if (result.unset) {
+    serverStatus.textContent = 'Enter a backend URL to connect.'
+    serverStatus.className = 'dlg-status warn'
+  } else {
+    serverStatus.textContent = result.error
+    serverStatus.className = 'dlg-status err'
+  }
+}
+
+serverSave.onclick = saveServerSettings
+for (const field of [serverUrlInput, serverTokenInput]) {
+  field.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); saveServerSettings() } }
+}
+
 function resizeInput() {
   input.style.height = 'auto'
   input.style.height = input.scrollHeight + 'px'
 }
 
 function refresh() {
-  const orah = backend === 'orah'
-  const locked = orah && messages.length > 0
   const showPreview = !messages.length && !!attachment?.url
-  file.accept = orah ? '.xml' : '.xml,image/*'
-  $('#attach').title = orah ? 'Attach 12-lead ECG XML' : 'Attach ECG XML or image'
-  $('#attach').hidden = !!attachment || locked
-  $('#attachment').hidden = !attachment || locked
+  $('#attach').hidden = !!attachment
+  $('#attachment').hidden = !attachment
   $('#attachment span').textContent = attachment?.name || ''
-  $('#model summary span').textContent = orah ? 'ECG Language Model' : 'Agent'
-  for (const button of model.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', button.value === backend)
-  }
   input.placeholder = messages.length ? 'Ask a follow-up…' : 'Ask about an ECG…'
   main.classList.toggle('active', messages.length > 0)
   resizeInput()
@@ -140,7 +295,7 @@ function renderContent(text) {
 }
 
 async function streamRequest(url, options, onEvent) {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     headers: { ...(options.headers || {}), Accept: 'text/event-stream' },
   })
@@ -282,41 +437,12 @@ function setReasoning(open) {
 toggleReasoning.onclick = () => setReasoning(reasoning.hidden)
 $('#close-reasoning').onclick = () => setReasoning(false)
 
-document.addEventListener('click', event => {
-  if (!model.contains(event.target)) model.open = false
-})
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') model.open = false
-})
-$('#model .menu').onclick = event => {
-  const choice = event.target.closest('button')?.value
-  if (!choice) return
-  model.open = false
-  if (choice === backend) return
-  if (messages.length) {
-    error.textContent = 'Restart the conversation to switch models.'
-    return
-  }
-  if (choice === 'orah' && attachment?.type === 'image') {
-    error.textContent = 'Orah only accepts ECG XML or text. Remove the image or restart.'
-    return
-  }
-  backend = choice
-  error.textContent = ''
-  refresh()
-  input.focus()
-}
-
 async function attach(files) {
   if (!files.length || busy) return
   const selected = files[0]
   const type = classifyFile(selected)
-  if (backend === 'orah' && messages.length) {
-    error.textContent = 'Orah only accepts an ECG XML on the first turn.'
-  } else if (attachment || files.length !== 1) {
+  if (attachment || files.length !== 1) {
     error.textContent = 'Attach one file per message.'
-  } else if (backend === 'orah' && type !== 'xml') {
-    error.textContent = 'Orah only supports 12-lead ECG XML files.'
   } else if (!type) {
     error.textContent = 'Choose an ECG XML or image file.'
   } else if (!selected.size) {
@@ -345,7 +471,7 @@ $('#attachment button').onclick = () => {
 document.addEventListener('dragover', event => {
   if (window.ECG?.activeTab !== 'chat') return
   event.preventDefault()
-  if (event.dataTransfer.types.includes('Files') && !(backend === 'orah' && messages.length)) {
+  if (event.dataTransfer.types.includes('Files')) {
     form.classList.add('dragging')
   }
 })
@@ -388,7 +514,7 @@ reset.onclick = () => {
   runId++
   controller?.abort()
   controller = null
-  fetch(`/api/${backend}/reset`, { method: 'POST' }).catch(() => {})
+  if (IS_LOCAL || serverCfg.base) apiFetch('/api/agent/reset', { method: 'POST' }).catch(() => {})
   messages.length = 0
   for (const url of blobUrls) URL.revokeObjectURL(url)
   blobUrls.length = 0
@@ -461,7 +587,6 @@ form.onsubmit = async event => {
   const id = ++runId
   busy = true
   error.textContent = ''
-  model.open = false
 
   const pending = attachment
   attachment = null
@@ -497,7 +622,7 @@ form.onsubmit = async event => {
       pending.data ??= await readFile(pending.file)
       message.file = { type: pending.type, data: pending.data }
     }
-    const data = await streamRequest('/api/' + backend, {
+    const data = await streamRequest('/api/agent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages }),
@@ -524,7 +649,7 @@ form.onsubmit = async event => {
     if (data.tokens_per_sec > 0) tokensPerSec = data.tokens_per_sec
     messages.push({ role: 'assistant', content: data.answer })
     reply.className = 'assistant'
-    const label = (backend === 'agent' ? 'Agent' : 'Orah') + (data.tokens_per_sec > 0 ? ` · ${data.tokens_per_sec.toFixed(1)} tok/s` : '')
+    const label = 'Agent' + (data.tokens_per_sec > 0 ? ` · ${data.tokens_per_sec.toFixed(1)} tok/s` : '')
     reply.replaceChildren(element('small', label), renderContent(data.answer))
     reply.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   } catch (err) {
@@ -554,13 +679,16 @@ window.ECG = {
   activeTab: 'chat',
   $,
   element,
+  apiFetch,
+  hasBackend: () => IS_LOCAL || !!serverCfg.base,
+  probeServer,
   streamRequest,
   parseMuseXml,
   plotEcg,
   readFile,
   setReasoning,
   createTraceAppender,
-  focusChat: () => input.focus({ preventScroll: true }),
+  focusChat: () => { if (!serverDialog.open) input.focus({ preventScroll: true }) },
 }
 
 refresh()

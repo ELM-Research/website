@@ -6,6 +6,7 @@
   <title>Autonomous ECG Interpretation System</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
+  <script src="/config.js" defer></script>
   <script src="/chat.js" defer></script>
   <script src="/interpret.js" defer></script>
 </head>
@@ -41,6 +42,10 @@
           </button>
         </div>
       </div>
+      <button id="server-btn" type="button" class="pill" title="Configure backend server URL" hidden>
+        <span class="srv-dot" aria-hidden="true"></span>
+        <span id="server-label">Connect server</span>
+      </button>
     </header>
 
     <div id="stage">
@@ -62,24 +67,10 @@
         </div>
         <textarea rows="1" aria-label="Message" placeholder="Ask about an ECG…" autofocus></textarea>
         <div id="controls">
-          <input id="file" type="file" hidden>
-          <button id="attach" type="button" aria-label="Attach ECG">
+          <input id="file" type="file" accept=".xml,image/*" hidden>
+          <button id="attach" type="button" aria-label="Attach ECG" title="Attach ECG XML or image">
             <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
           </button>
-          <details id="model">
-            <summary>
-              <span>Agent</span>
-              <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-            </summary>
-            <div class="menu">
-              <button type="button" value="agent" aria-pressed="true">
-                <span>Agent<small>Eko · XML, image, or text</small></span>
-              </button>
-              <button type="button" value="orah" aria-pressed="false">
-                <span>ECG Language Model<small>Orah · 12-lead XML or text</small></span>
-              </button>
-            </div>
-          </details>
           <button id="send" type="submit" aria-label="Send message" title="Send">
             <svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
           </button>
@@ -200,6 +191,30 @@
   </div>
   <dialog id="enlarged" aria-label="Enlarged ECG">
     <button type="button" aria-label="Close enlarged ECG"><img alt=""></button>
+  </dialog>
+  <dialog id="server-dialog" aria-label="Backend server">
+    <div class="dlg-box">
+      <div class="dlg-head">
+        <span>Backend server</span>
+        <button id="server-close" type="button" class="icon-close" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
+        </button>
+      </div>
+      <p class="dlg-note">Paste the HTTPS tunnel URL pointing to <code>server.py</code> (for example from <code>cloudflared tunnel --url http://127.0.0.1:8000</code>).</p>
+      <label class="dlg-field">
+        <span>Server URL</span>
+        <input id="server-url" type="text" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="dlg-field">
+        <span>Access token <span class="muted">(optional)</span></span>
+        <input id="server-token" type="password" placeholder="Only if server.py uses --api-token" autocomplete="off">
+      </label>
+      <div id="server-status" class="dlg-status" role="status"></div>
+      <div class="dlg-actions">
+        <button id="server-clear" type="button" class="text-btn">Clear</button>
+        <button id="server-save" type="button" class="primary-btn">Save &amp; Connect</button>
+      </div>
+    </div>
   </dialog>
 </body>
 </html>

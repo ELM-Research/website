@@ -1,5 +1,5 @@
 (() => {
-  const { $, element, streamRequest, parseMuseXml, plotEcg, readFile, setReasoning, createTraceAppender, focusChat } = window.ECG
+  const { $, element, apiFetch, hasBackend, probeServer, streamRequest, parseMuseXml, plotEcg, readFile, setReasoning, createTraceAppender, focusChat } = window.ECG
 
   const tabChat = $('#tab-chat'), tabInterpret = $('#tab-interpret')
   const modeSwitch = $('#mode-switch'), modeOffline = $('#mode-offline'), modeOnline = $('#mode-online')
@@ -113,7 +113,7 @@
     offlineWork.hidden = true
     offlineEmpty.textContent = 'Loading benchmark cases…'
     try {
-      const res = await fetch('/api/offline/cases')
+      const res = await apiFetch('/api/offline/cases')
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not load offline cases.')
       offlineCases = data.cases || []
@@ -354,7 +354,7 @@
 
     try {
       const idEnc = encodeURIComponent(meta.case_id)
-      const [caseRes, ecgRes] = await Promise.all([fetch(`/api/offline/case/${idEnc}`), fetch(`/api/offline/case/${idEnc}/ecg`)])
+      const [caseRes, ecgRes] = await Promise.all([apiFetch(`/api/offline/case/${idEnc}`), apiFetch(`/api/offline/case/${idEnc}/ecg`)])
       if (seq !== offlineLoadSeq) return
       const caseData = await caseRes.json()
       if (!caseRes.ok) throw new Error(caseData.error || 'Could not load case.')
@@ -390,7 +390,7 @@
     offlineMsg.className = ''
     offlineMsg.textContent = 'Saving…'
     try {
-      const res = await fetch(`/api/offline/case/${encodeURIComponent(currentCase.case_id)}/save`, {
+      const res = await apiFetch(`/api/offline/case/${encodeURIComponent(currentCase.case_id)}/save`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ statements: currentStatements }),
@@ -505,7 +505,7 @@
     onlineRunId++
     onlineController?.abort()
     onlineController = null
-    fetch('/api/marquette/reset', { method: 'POST' }).catch(() => {})
+    if (hasBackend()) apiFetch('/api/marquette/reset', { method: 'POST' }).catch(() => {})
     onlineBusy = false
     onlineXml = null
     onlineError.textContent = ''
@@ -684,8 +684,15 @@
     }
   }
 
-  fetch('/api/config')
-    .then(r => r.ok ? r.json() : {})
-    .then(cfg => { offlineAvailable = !!cfg.offline; interpretMode = offlineAvailable ? 'offline' : 'online'; syncViews(); refreshOnline() })
-    .catch(() => { syncViews(); refreshOnline() })
+  window.ECG.onConfig = cfg => {
+    const nextOffline = !!cfg?.offline
+    if (nextOffline !== offlineAvailable) offlineLoaded = false
+    offlineAvailable = nextOffline
+    if (!offlineAvailable && interpretMode === 'offline') interpretMode = 'online'
+    else if (offlineAvailable && !offlineLoaded) interpretMode = 'offline'
+    syncViews()
+    refreshOnline()
+  }
+
+  probeServer()
 })()

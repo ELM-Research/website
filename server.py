@@ -1,8 +1,9 @@
-"""Serve the ECG chat and Marquette 12SL interpretation UI, proxy local model servers, and store offline annotations."""
+"""Serve the ECG chat and Marquette 12SL interpretation UI, proxy the local Eko agent server, and store offline annotations."""
 
 import argparse
 import base64
 from datetime import datetime, timezone
+import hmac
 import http.client
 import importlib.util
 import io
@@ -19,9 +20,17 @@ from xml.etree import ElementTree
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WEB = Path(__file__).parent / "web"
-FILES = {"/": "index.html", "/chat.js": "chat.js", "/interpret.js": "interpret.js", "/style.css": "style.css"}
+FILES = {
+    "/": "index.html",
+    "/config.js": "config.js",
+    "/chat.js": "chat.js",
+    "/interpret.js": "interpret.js",
+    "/style.css": "style.css",
+}
 UPSTREAM_HOST = "127.0.0.1"
-MODELS = {"/api/agent": ("Eko", 8001), "/api/orah": ("Orah", 8002), "/api/marquette": ("Eko", 8001)}
+MODELS = {"/api/agent": ("Eko", 8001), "/api/marquette": ("Eko", 8001)}
+CORS_ORIGINS = ("*",)
+API_TOKEN = ""
 
 LEADS = ("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6")
 _LEAD_ALIASES = {lead.upper(): lead for lead in LEADS}
@@ -783,11 +792,44 @@ OFFLINE = None
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _cors_headers(self):
+        if not CORS_ORIGINS:
+            return {}
+        headers = {
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept",
+            "Access-Control-Expose-Headers": "X-Sample-Rate",
+        }
+        if "*" in CORS_ORIGINS:
+            headers["Access-Control-Allow-Origin"] = "*"
+        else:
+            origin = self.headers.get("Origin", "")
+            if origin in CORS_ORIGINS:
+                headers["Access-Control-Allow-Origin"] = origin
+                headers["Vary"] = "Origin"
+        return headers
+
+    def _authorized(self):
+        if not API_TOKEN:
+            return True
+        auth = self.headers.get("Authorization") or ""
+        return auth.startswith("Bearer ") and hmac.compare_digest(auth[7:], API_TOKEN)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        for k, v in self._cors_headers().items():
+            self.send_header(k, v)
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.end_headers()
+
     def reply(self, status, data, content_type="application/json", extra_headers=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in self._cors_headers().items():
+            self.send_header(k, v)
         for k, v in (extra_headers or {}).items():
             self.send_header(k, str(v))
         self.end_headers()
@@ -813,6 +855,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(response.status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                for k, v in self._cors_headers().items():
+                    self.send_header(k, v)
                 self.end_headers()
                 try:
                     while line := response.readline():
@@ -832,8 +877,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route = self.path.split("?", 1)[0]
+        if route.startswith("/api/") and not self._authorized():
+            return self.error(401, "Unauthorized. Check your server token.")
         if route == "/api/config":
-            return self.reply_json(200, {"offline": bool(OFFLINE and OFFLINE.cases)})
+            return self.reply_json(200, {"ok": True, "offline": bool(OFFLINE and OFFLINE.cases)})
         if route == "/api/offline/cases":
             return self.reply_json(200, OFFLINE.list_cases()) if OFFLINE else self.error(404, "Offline mode is not enabled.")
         if route.startswith("/api/offline/case/"):
@@ -859,6 +906,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = self.path.split("?", 1)[0]
+        if route.startswith("/api/") and not self._authorized():
+            return self.error(401, "Unauthorized. Check your server token.")
         if route.startswith("/api/offline/case/") and route.endswith("/save"):
             if not OFFLINE:
                 return self.error(404, "Offline mode is not enabled.")
@@ -900,23 +949,27 @@ def main():
     parser.add_argument("--host", default=os.getenv("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT", 8000)))
     parser.add_argument("--agent-port", type=int, default=int(os.getenv("AGENT_PORT", 8001)))
-    parser.add_argument("--orah-port", type=int, default=int(os.getenv("ORAH_PORT", 8002)))
+    parser.add_argument("--cors-origin", default=os.getenv("CORS_ORIGIN", "*"),
+                        help="Allowed CORS origin(s), comma-separated (default: '*')")
+    parser.add_argument("--api-token", default=os.getenv("API_TOKEN", ""),
+                        help="Optional Bearer token required on /api/* requests")
     parser.add_argument("--responses", type=Path, default=Path(p) if (p := os.getenv("RESPONSES_PATH")) else None,
                         help="Path to Eko GE Marquette responses.jsonl to enable Offline physician review mode")
     parser.add_argument("--annotations", type=Path, default=Path(p) if (p := os.getenv("ANNOTATIONS_PATH")) else None,
                         help="Output JSONL path for live physician annotations (default: <responses_dir>/physician_annotations.jsonl)")
     parser.add_argument("--seed", type=int, help="Optional random seed for software vs agent blinding")
     args = parser.parse_args()
-    for flag, value in (("--port", args.port), ("--agent-port", args.agent_port), ("--orah-port", args.orah_port)):
+    for flag, value in (("--port", args.port), ("--agent-port", args.agent_port)):
         if not 1 <= value <= 65535:
             parser.error(f"{flag} must be between 1 and 65535.")
 
-    global MODELS, OFFLINE
+    global MODELS, OFFLINE, CORS_ORIGINS, API_TOKEN
     MODELS = {
         "/api/agent": ("Eko", args.agent_port),
-        "/api/orah": ("Orah", args.orah_port),
         "/api/marquette": ("Eko", args.agent_port),
     }
+    CORS_ORIGINS = tuple(o.strip().rstrip("/") for o in args.cors_origin.split(",") if o.strip())
+    API_TOKEN = args.api_token.strip()
     if args.responses is not None:
         OFFLINE = OfflineStore(args.responses, args.annotations, seed=args.seed)
         dropped = {k: v for k, v in OFFLINE.filtered.items() if v}
@@ -926,8 +979,9 @@ def main():
             f"({len(OFFLINE.saved)} saved{dropped_note} -> {OFFLINE.annotations_path})",
             flush=True,
         )
+    auth_note = ", token auth enabled" if API_TOKEN else ""
     with ThreadingHTTPServer((args.host, args.port), Handler) as server:
-        print(f"Website listening on http://{args.host}:{args.port} (Eko :{args.agent_port}, Orah :{args.orah_port})", flush=True)
+        print(f"Website listening on http://{args.host}:{args.port} (Eko :{args.agent_port}{auth_note})", flush=True)
         server.serve_forever()
 
 
