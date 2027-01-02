@@ -2,7 +2,7 @@
   const { $, element, apiFetch, hasBackend, probeServer, streamRequest, parseMuseXml, plotEcg, readFile, setReasoning, createTraceAppender, focusChat } = window.ECG
 
   const tabs = document.querySelectorAll('.tabs button')
-  const intro = $('#intro')
+  const intro = $('#intro'), works = $('#works')
   const modeSwitch = $('#mode-switch'), modeOffline = $('#mode-offline'), modeOnline = $('#mode-online')
   const chatBar = $('#chat-bar'), onlineBar = $('#online-bar')
   const chatStage = $('#stage'), offlineStage = $('#offline-stage'), onlineStage = $('#online-stage')
@@ -76,6 +76,7 @@
     window.ECG.activeTab = activeTab
     for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.id === 'tab-' + activeTab))
     intro.hidden = activeTab !== 'intro'
+    works.hidden = activeTab !== 'works'
     modeSwitch.hidden = !isInterpret
     modeOffline.setAttribute('aria-pressed', String(isOffline))
     modeOnline.setAttribute('aria-pressed', String(isOnline))
@@ -95,6 +96,10 @@
 
   for (const tab of tabs) {
     tab.onclick = () => { activeTab = tab.id.replace('tab-', ''); syncViews() }
+  }
+  $('.wordmark').onclick = () => {
+    $('#tab-intro').click()
+    intro.scrollTop = 0
   }
   modeOffline.onclick = () => { if (offlineAvailable) { interpretMode = 'offline'; syncViews() } }
   modeOnline.onclick = () => { interpretMode = 'online'; syncViews() }

@@ -15,14 +15,15 @@
   <main>
     <header id="topbar">
       <div id="nav">
-        <span class="wordmark">
+        <button class="wordmark" type="button" aria-controls="intro" title="Home">
           <svg viewBox="0 0 40 28" aria-hidden="true"><path d="M1 17h7l3-5 4 9 4-19 4 24 4-12 3 3h9"/></svg>
           <span>Autonomous ECG Interpretation Systems Research</span>
-        </span>
+        </button>
         <div class="tabs" role="tablist" aria-label="Interface">
-          <button id="tab-intro" type="button" role="tab" aria-controls="intro" aria-selected="true">Intro</button>
+          <button id="tab-intro" type="button" role="tab" aria-controls="intro" aria-selected="true">Home</button>
           <button id="tab-chat" type="button" role="tab" aria-controls="stage" aria-selected="false">Chat</button>
           <button id="tab-interpret" type="button" role="tab" aria-controls="online-stage offline-stage" aria-selected="false">Interpret</button>
+          <button id="tab-works" type="button" role="tab" aria-controls="works" aria-selected="false">Related Works</button>
         </div>
       </div>
       <div id="mode-switch" class="seg" role="group" aria-label="Interpretation mode" hidden>
@@ -189,6 +190,71 @@
           <ul id="online-statements" class="stmt-list readonly" aria-label="Diagnostic statements"></ul>
         </div>
       </div>
+    </section>
+
+    <section id="works" role="tabpanel" aria-labelledby="tab-works" hidden>
+      <h1>Related Works</h1>
+      <p>Here are some of our publications and projects.</p>
+
+      <h2>Data</h2>
+      <ul>
+        <li>
+          <a href="https://github.com/ELM-Research/ECG-Data" target="_blank" rel="noopener noreferrer">ECG-Data</a>
+          Preprocessing pipelines for ECG datasets
+        </li>
+        <li>
+          <a href="https://scholar.google.com/citations?view_op=view_citation&amp;hl=en&amp;user=YcoJfMMAAAAJ&amp;sortby=pubdate&amp;citation_for_view=YcoJfMMAAAAJ:qxL8FJ1GzNcC" target="_blank" rel="noopener noreferrer">Thirty-Year Trends in Clinician Edits of Computer-Generated ECG Interpretations Show Persistent Diagnostic Misalignment</a>
+          William Han, Chaojing Duan, Tony Chen, Xiarepati Tieliwaerdi, Michael A Rosenberg, Ding Zhao, Emerson Liu
+          <small>Circulation · <time datetime="2026-11-02">November 2, 2026</time></small>
+        </li>
+      </ul>
+
+      <h2>Neural networks that take only the ECG as input</h2>
+      <ul>
+        <li>
+          <a href="https://arxiv.org/abs/2609.16489" target="_blank" rel="noopener noreferrer">Decoder Design Matters for ECG Delineation</a>
+          Joseph Scharpf, William Han, Chaojing Duan, Michael A Rosenberg, Emerson Liu, Ding Zhao
+          <small>arXiv · <time datetime="2026-09-15">September 15, 2026</time></small>
+        </li>
+        <li>
+          <a href="https://openreview.net/forum?id=Yc2D9wz8Gv" target="_blank" rel="noopener noreferrer">Time is continuous, why chunk it? Token-Free State-Space Models for ECG</a>
+          Sukwon Kim, William Han, Ding Zhao
+          <small>ICML 2026 Workshop on Structured Data for Health · <time datetime="2026-06">June 2026</time></small>
+        </li>
+        <li>
+          <a href="https://www.heartrhythmjournal.com/article/S1547-5271(26)00335-8/abstract" target="_blank" rel="noopener noreferrer">DH-534540-003 12-Lead Electrocardiogram Reconstruction from a Single-Lead Signal Using a Graph-Based Autoencoder</a>
+          Chaojing Duan, William Han, Emerson Liu
+          <small>Heart Rhythm · <time datetime="2026-04-01">April 1, 2026</time></small>
+        </li>
+      </ul>
+
+      <h2>ECG-Language Models</h2>
+      <ul>
+        <li>
+          <a href="https://arxiv.org/abs/2601.18798" target="_blank" rel="noopener noreferrer">ELF: A Family of Encoder-Free ECG-Language Models</a>
+          William Han, Tony Chen, Chaojing Duan, Xiaoyu Song, Yihang Yao, Yuzhe Yang, Michael A Rosenberg, Emerson Liu, Ding Zhao
+          <small>Proceedings of the 11th Machine Learning for Healthcare Conference, PMLR 340:550–583 · <time datetime="2026-01-05">January 5, 2026</time></small>
+        </li>
+        <li>
+          <a href="https://arxiv.org/abs/2510.00261" target="_blank" rel="noopener noreferrer">Retrieval-Augmented Generation for Electrocardiogram-Language Models</a>
+          Xiaoyu Song, William Han, Tony Chen, Chaojing Duan, Michael A Rosenberg, Emerson Liu, Ding Zhao
+          <small>arXiv · <time datetime="2025-09-30">September 30, 2025</time></small>
+        </li>
+        <li>
+          <a href="https://arxiv.org/abs/2412.14373" target="_blank" rel="noopener noreferrer">ECG-Byte: A Tokenizer for End-to-End Generative Electrocardiogram Language Modeling</a>
+          William Han, Chaojing Duan, Michael A Rosenberg, Emerson Liu, Ding Zhao
+          <small>Proceedings of the 10th Machine Learning for Healthcare Conference, PMLR 298 · <time datetime="2025-08-16">August 16, 2025</time></small>
+        </li>
+        <li>
+          <a href="https://arxiv.org/abs/2505.18847" target="_blank" rel="noopener noreferrer">Signal, Image, or Symbolic: Exploring the Best Input Representation for Electrocardiogram-Language Models Through a Unified Framework</a>
+          William Han, Chaojing Duan, Zhepeng Cen, Yihang Yao, Xiaoyu Song, Atharva Mhaskar, Dylan Leong, Michael A Rosenberg, Emerson Liu, Ding Zhao
+          <small>arXiv · <time datetime="2025-05-24">May 24, 2025</time></small>
+        </li>
+        <li>
+          <a href="https://github.com/ELM-Research/torchtitan" target="_blank" rel="noopener noreferrer">torchtitan</a>
+          Large-scale distributed ECG-Language model training
+        </li>
+      </ul>
     </section>
   </main>
 

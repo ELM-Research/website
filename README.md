@@ -39,7 +39,7 @@ Each request gets a fresh workspace. Use `--sglang-url`, `--model`, or `--port`
 ### Website (Local)
 
 From `website/`, run `python3 server.py` and open [the website](http://127.0.0.1:8000).
-The site opens on **Intro**. In **Chat**, select an example question to edit it before sending.
+The site opens on **Home**. In **Chat**, select an example question to edit it before sending.
 Attaching an ECG changes the suggested questions.
 Use `--port` (`PORT`, default `8000`) and `--agent-port` (`AGENT_PORT`, default `8001`)
 to configure ports. Use de-identified research examples.
