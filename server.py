@@ -26,6 +26,7 @@ FILES = {
     "/chat.js": "chat.js",
     "/interpret.js": "interpret.js",
     "/style.css": "style.css",
+    "/trace.gif": "trace.gif",
 }
 UPSTREAM_HOST = "127.0.0.1"
 MODELS = {"/api/agent": ("Eko", 8001), "/api/marquette": ("Eko", 8001)}
@@ -901,8 +902,11 @@ class Handler(BaseHTTPRequestHandler):
         if route not in FILES:
             return self.send_error(404)
         path = WEB / FILES[route]
-        mime = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
-        self.reply(200, path.read_bytes(), mime[path.suffix] + "; charset=utf-8")
+        mime = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".gif": "image/gif"}
+        content_type = mime[path.suffix]
+        if content_type.startswith("text/"):
+            content_type += "; charset=utf-8"
+        self.reply(200, path.read_bytes(), content_type)
 
     def do_POST(self):
         route = self.path.split("?", 1)[0]

@@ -38,7 +38,9 @@ Each request gets a fresh workspace. Use `--sglang-url`, `--model`, or `--port`
 
 ### Website (Local)
 
-From `website/`, run `python3 server.py` and open [the chat](http://127.0.0.1:8000).
+From `website/`, run `python3 server.py` and open [the website](http://127.0.0.1:8000).
+The site opens on **Intro**. In **Chat**, select an example question to edit it before sending.
+Attaching an ECG changes the suggested questions.
 Use `--port` (`PORT`, default `8000`) and `--agent-port` (`AGENT_PORT`, default `8001`)
 to configure ports. Use de-identified research examples.
 
@@ -56,12 +58,12 @@ to configure ports. Use de-identified research examples.
    ```bash
    cloudflared tunnel --url http://127.0.0.1:8000
    ```
-4. **Connect from Vercel:** Open your Vercel URL, click **Connect server** in the top bar, and paste the `https://....trycloudflare.com` URL (and token if set)—or open `https://<your-vercel-url>/?api=https://....trycloudflare.com`.
+4. **Connect from Vercel** by opening **Chat** or **Interpret** on your Vercel site. Click **Connect server** in the top bar and paste the `https://....trycloudflare.com` URL (and token if set), or open `https://<your-vercel-url>/?api=https://....trycloudflare.com`.
    To hardcode a permanent tunnel domain later, set `apiBase` in `web/config.js`.
 
 ### Interpret tab (GE Marquette 12SL)
 
-The second tab (**Interpret**) provides a deterministic GE Marquette 12SL workflow in two modes:
+The **Interpret** tab provides a deterministic GE Marquette 12SL workflow in two modes.
 
 - **Offline (Physician Review):** Pass `--responses /path/to/responses.jsonl` (and optional `--annotations /path/to/physician_annotations.jsonl`, default `<responses_dir>/physician_annotations.jsonl`) to `server.py`. Cases with errors, missing/invalid responses, missing ground truth or software reports, or missing waveforms are filtered out automatically. For each valid case, `server.py` opens the `.npy` to read its original waveform `file_path` (AGH MUSE XML or HEEDB WFDB) and plots it with the same 12-lead ECG renderer used everywhere else in the UI. Each case randomly displays either the GE software report or the unedited Eko agent report, lets the physician add, delete, and reorder statements from the full GE 12SL catalog, and saves the live annotation alongside the ground truth report, original GE software report, and unedited agent report only when **Verify & Save** is clicked.
 - **Online (Live Eko 12SL):** Served by the same `agent.py` process on `/api/marquette` using Eko's `codeact_rules_only_runet` configuration (plotted 12-lead ECG image + GE 12SL rule tools with R-U-Net delineation). Accepts 12-lead GE MUSE XML only, outputs strictly the final GE 12SL diagnostic statements, and displays a live decision-path graph contrasting the agent's tool calls and overrides against the GE rule tools.

@@ -5,6 +5,7 @@ const input = $('textarea')
 const file = $('#file')
 const thread = $('#thread')
 const preview = $('#preview')
+const prompts = $('#prompts')
 const error = $('#error')
 const stats = $('#stats')
 const reset = $('#reset')
@@ -196,8 +197,25 @@ for (const field of [serverUrlInput, serverTokenInput]) {
 }
 
 function resizeInput() {
+  if (form.parentElement.hidden) return
   input.style.height = 'auto'
   input.style.height = input.scrollHeight + 'px'
+}
+
+function showPrompts() {
+  const examples = attachment
+    ? ['What rhythm do you see?', 'Measure the heart rate and intervals.', 'Which leads show abnormalities?']
+    : ['How do I read a 12-lead ECG?', 'How do I recognize atrial fibrillation?', 'What does a wide QRS mean?']
+  prompts.replaceChildren(...examples.map(text => {
+    const button = element('button', text)
+    button.type = 'button'
+    button.onclick = () => {
+      input.value = text
+      input.dispatchEvent(new Event('input'))
+      input.focus()
+    }
+    return button
+  }))
 }
 
 function refresh() {
@@ -207,6 +225,7 @@ function refresh() {
   $('#attachment span').textContent = attachment?.name || ''
   input.placeholder = messages.length ? 'Ask a follow-up…' : 'Ask about an ECG…'
   main.classList.toggle('active', messages.length > 0)
+  if (!messages.length) showPrompts()
   resizeInput()
   main.classList.toggle('has-preview', showPreview)
   preview.hidden = !showPreview
@@ -676,7 +695,6 @@ form.onsubmit = async event => {
 }
 
 window.ECG = {
-  activeTab: 'chat',
   $,
   element,
   apiFetch,
@@ -688,7 +706,10 @@ window.ECG = {
   readFile,
   setReasoning,
   createTraceAppender,
-  focusChat: () => { if (!serverDialog.open) input.focus({ preventScroll: true }) },
+  focusChat: () => {
+    resizeInput()
+    if (!serverDialog.open && !matchMedia('(pointer: coarse)').matches) input.focus({ preventScroll: true })
+  },
 }
 
 refresh()

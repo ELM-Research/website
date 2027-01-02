@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Autonomous ECG Interpretation System</title>
+  <title>Autonomous ECG Interpretation Systems Research</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <script src="/config.js" defer></script>
@@ -20,8 +20,9 @@
           <span><span>Autonomous </span>ECG<span> Interpretation System</span></span>
         </span>
         <div class="tabs" role="tablist" aria-label="Interface">
-          <button id="tab-chat" type="button" role="tab" aria-selected="true">Chat</button>
-          <button id="tab-interpret" type="button" role="tab" aria-selected="false">Interpret</button>
+          <button id="tab-intro" type="button" role="tab" aria-controls="intro" aria-selected="true">Intro</button>
+          <button id="tab-chat" type="button" role="tab" aria-controls="stage" aria-selected="false">Chat</button>
+          <button id="tab-interpret" type="button" role="tab" aria-controls="online-stage offline-stage" aria-selected="false">Interpret</button>
         </div>
       </div>
       <div id="mode-switch" class="seg" role="group" aria-label="Interpretation mode" hidden>
@@ -29,7 +30,7 @@
         <button id="mode-offline" type="button" aria-pressed="false">Annotation</button>
       </div>
 
-      <div id="chat-bar" class="bar-right">
+      <div id="chat-bar" class="bar-right" hidden>
         <span id="stats">0 tokens</span>
         <div id="actions">
           <button id="toggle-reasoning" type="button" class="pill" aria-pressed="false" title="Show reasoning">
@@ -48,7 +49,45 @@
       </button>
     </header>
 
-    <div id="stage">
+    <section id="intro" role="tabpanel" aria-labelledby="tab-intro">
+      <div class="intro-content">
+        <div>
+          <h1>Autonomous ECG Interpretation Systems Research</h1>
+          <p>Our goal is to decentralize heart care.</p>
+        </div>
+        <div class="cycle">
+          <h2>What we do</h2>
+          <svg viewBox="0 0 480 164" aria-hidden="true">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">
+                <path d="M2 1l7 4-7 4"/>
+              </marker>
+            </defs>
+            <g marker-end="url(#arrow)">
+              <path d="M359 7a164 164 0 0 1 37 150"/>
+              <path d="M84 157A164 164 0 0 1 121 7"/>
+            </g>
+          </svg>
+          <ol>
+            <li><strong>Develop</strong> the next generation of AI systems for ECG interpretation.</li>
+            <li><strong>Evaluate</strong> these systems in real clinical settings.</li>
+            <li><strong>Iterate</strong> based on the results of each evaluation.</li>
+          </ol>
+          <svg viewBox="0 0 480 32" aria-hidden="true">
+            <path d="M316 6a164 164 0 0 1-152 0" marker-end="url(#arrow)"/>
+          </svg>
+        </div>
+        <div class="open-source">
+          We’re committed to open source.
+          <a href="https://github.com/ELM-Research" target="_blank" rel="noopener noreferrer">
+            ELM-Research on GitHub
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <div id="stage" role="tabpanel" aria-labelledby="tab-chat" hidden>
       <section id="thread" role="log" aria-label="Conversation"></section>
       <div id="trace" aria-hidden="true">
         <svg viewBox="0 0 540 120">
@@ -65,7 +104,7 @@
             <svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg>
           </button>
         </div>
-        <textarea rows="1" aria-label="Message" placeholder="Ask about an ECG…" autofocus></textarea>
+        <textarea rows="1" aria-label="Message" placeholder="Ask about an ECG…"></textarea>
         <div id="controls">
           <input id="file" type="file" accept=".xml,image/*" hidden>
           <button id="attach" type="button" aria-label="Attach ECG" title="Attach ECG XML or image">
@@ -77,6 +116,7 @@
         </div>
         <div id="error" role="alert"></div>
       </form>
+      <div id="prompts" role="group" aria-label="Example prompts"></div>
     </div>
 
     <section id="offline-stage" class="interpret-stage" aria-label="ECG annotation" hidden>

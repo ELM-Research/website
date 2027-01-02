@@ -1,7 +1,8 @@
 (() => {
   const { $, element, apiFetch, hasBackend, probeServer, streamRequest, parseMuseXml, plotEcg, readFile, setReasoning, createTraceAppender, focusChat } = window.ECG
 
-  const tabChat = $('#tab-chat'), tabInterpret = $('#tab-interpret')
+  const tabs = document.querySelectorAll('.tabs button')
+  const intro = $('#intro')
   const modeSwitch = $('#mode-switch'), modeOffline = $('#mode-offline'), modeOnline = $('#mode-online')
   const chatBar = $('#chat-bar'), onlineBar = $('#online-bar')
   const chatStage = $('#stage'), offlineStage = $('#offline-stage'), onlineStage = $('#online-stage')
@@ -34,7 +35,7 @@
   const CLASSIFICATIONS = new Set(['normal ecg', 'otherwise normal ecg', 'borderline ecg', 'abnormal ecg'])
   const norm = s => s.trim().toLowerCase().replace(/\s+/g, ' ')
 
-  let activeTab = 'chat', interpretMode = 'online', offlineAvailable = false
+  let activeTab = 'intro', interpretMode = 'online', offlineAvailable = false
   let chatReasoningWasOpen = false, decisionOpen = false
 
   // Offline state
@@ -67,13 +68,15 @@
 
   function syncViews() {
     const isChat = activeTab === 'chat'
-    const isOffline = !isChat && interpretMode === 'offline'
-    const isOnline = !isChat && interpretMode === 'online'
+    const isInterpret = activeTab === 'interpret'
+    const isOffline = isInterpret && interpretMode === 'offline'
+    const isOnline = isInterpret && interpretMode === 'online'
 
+    if (window.ECG.activeTab === 'chat') chatReasoningWasOpen = !reasoningDrawer.hidden
     window.ECG.activeTab = activeTab
-    tabChat.setAttribute('aria-selected', String(isChat))
-    tabInterpret.setAttribute('aria-selected', String(!isChat))
-    modeSwitch.hidden = isChat
+    for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.id === 'tab-' + activeTab))
+    intro.hidden = activeTab !== 'intro'
+    modeSwitch.hidden = !isInterpret
     modeOffline.setAttribute('aria-pressed', String(isOffline))
     modeOnline.setAttribute('aria-pressed', String(isOnline))
     modeOffline.disabled = !offlineAvailable
@@ -84,20 +87,15 @@
     offlineStage.hidden = !isOffline
     onlineStage.hidden = !isOnline
 
-    if (isChat) {
-      decisionDrawer.hidden = true
-      setReasoning(chatReasoningWasOpen)
-      focusChat()
-    } else {
-      chatReasoningWasOpen = !reasoningDrawer.hidden
-      setReasoning(false)
-      setDecisionOpen(decisionOpen)
-      if (isOffline && !offlineLoaded) initOffline()
-    }
+    setReasoning(isChat && chatReasoningWasOpen)
+    setDecisionOpen(decisionOpen)
+    if (isChat) focusChat()
+    if (isOffline && !offlineLoaded) initOffline()
   }
 
-  tabChat.onclick = () => { activeTab = 'chat'; syncViews() }
-  tabInterpret.onclick = () => { activeTab = 'interpret'; syncViews() }
+  for (const tab of tabs) {
+    tab.onclick = () => { activeTab = tab.id.replace('tab-', ''); syncViews() }
+  }
   modeOffline.onclick = () => { if (offlineAvailable) { interpretMode = 'offline'; syncViews() } }
   modeOnline.onclick = () => { interpretMode = 'online'; syncViews() }
   toggleDecision.onclick = () => setDecisionOpen(!decisionOpen)
@@ -694,5 +692,6 @@
     refreshOnline()
   }
 
+  syncViews()
   probeServer()
 })()
